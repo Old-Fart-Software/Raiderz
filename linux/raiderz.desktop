@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Raiderz
+Comment=First-person 3D space combat game
+Exec=python3 @DIR@/raiderz.py
+Path=@DIR@
+Icon=raiderz
+Terminal=false
+Categories=Game;ArcadeGame;
+StartupWMClass=raiderz.py

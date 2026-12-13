@@ -29,6 +29,14 @@ Requirements: Python 3.8+, `pygame` 2 and `numpy` (on Ubuntu/Debian: `sudo apt i
 ./raiderz.py --fullscreen
 ```
 
+To add Raiderz to the applications menu (under Games) and put an icon on the desktop, run:
+
+```sh
+linux/install-launcher.sh
+```
+
+The script points the launcher at wherever this folder is; re-run it if you move the folder.
+
 F11 toggles fullscreen, and Esc leaves it. Controls match the browser version: mouse, keyboard, joystick/gamepad (stick, button 1 fires, D-pad or W/S for speed), and touch on touchscreens. EXIT GAME closes the program. Sounds are generated when the game starts, which takes a second or two. When `Raiderz.html` changes, the Python port must be updated separately.
 
 ## Record the next update
