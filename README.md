@@ -18,6 +18,19 @@ The three supplied snapshots were imported as successive versions of the same `R
 
 DONE4 adds eight-second red-shift warps, off-chart enemy reinforcements, revised engine/warp audio, and music cleanup.
 
+## Linux desktop version (Python)
+
+`raiderz.py` is a standalone Python/pygame port of `Raiderz.html` (Revision D.7) for Linux. It has the same gameplay, ships, sector map, cockpit, synthesized sound effects and music, and spoken alerts.
+
+Requirements: Python 3.8+, `pygame` 2 and `numpy` (on Ubuntu/Debian: `sudo apt install python3-pygame python3-numpy`). Spoken alerts use `spd-say` (speech-dispatcher) or `espeak-ng` if either is installed.
+
+```sh
+./raiderz.py               # or: python3 raiderz.py
+./raiderz.py --fullscreen
+```
+
+F11 toggles fullscreen, and Esc leaves it. Controls match the browser version: mouse, keyboard, joystick/gamepad (stick, button 1 fires, D-pad or W/S for speed), and touch on touchscreens. EXIT GAME closes the program. Sounds are generated when the game starts, which takes a second or two. When `Raiderz.html` changes, the Python port must be updated separately.
+
 ## Record the next update
 
 Start in the repository and get the latest committed version:

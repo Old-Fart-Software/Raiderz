@@ -1,0 +1,1881 @@
+#!/usr/bin/env python3
+"""Raiderz - standalone Linux edition (Python + pygame).
+
+A port of Raiderz.html, the browser game by David W. Irish, using Claude AI.
+
+Requirements: Python 3.8+, pygame 2, numpy.
+Optional:     speech-dispatcher (spd-say) or espeak-ng for spoken alerts.
+
+Run:  python3 raiderz.py            (add --fullscreen to start fullscreen)
+Keys: F11 toggles fullscreen, Esc leaves fullscreen, P pauses.
+"""
+import math
+import os
+import random
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import numpy as np
+
+os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
+import pygame  # noqa: E402
+
+LW, LH, VW, CX, CY, F = 1600, 900, 1180, 590, 450, 720
+SR = 44100
+_T0 = time.perf_counter()
+
+
+def now():
+    return time.perf_counter() - _T0
+
+
+# ---------------------------------------------------------------- vectors
+def dot(a, b): return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+def cr(a, b): return (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+def vlen(a): return math.sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2])
+def ad(a, b, s=1.0): return (a[0]+b[0]*s, a[1]+b[1]*s, a[2]+b[2]*s)
+def sub(a, b): return (a[0]-b[0], a[1]-b[1], a[2]-b[2])
+def mul(a, s): return (a[0]*s, a[1]*s, a[2]*s)
+def rnd(a, b): return a+random.random()*(b-a)
+def cl(v, a, b): return max(a, min(b, v))
+
+
+def nm(a):
+    ln = vlen(a) or 1
+    return (a[0]/ln, a[1]/ln, a[2]/ln)
+
+
+def rv(s): return mul(nm((rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))), s)
+
+
+def rotV(v, ax, t):
+    c, s = math.cos(t), math.sin(t)
+    k = cr(ax, v)
+    d = dot(ax, v)*(1-c)
+    return (v[0]*c+k[0]*s+ax[0]*d, v[1]*c+k[1]*s+ax[1]*d, v[2]*c+k[2]*s+ax[2]*d)
+
+
+def turn(o, yw, pt, rl):
+    r, u, f = o.r, o.u, o.f
+    if yw:
+        f = rotV(f, u, yw); r = rotV(r, u, yw)
+    if pt:
+        f = rotV(f, r, -pt); u = rotV(u, r, -pt)
+    if rl:
+        u = rotV(u, f, rl); r = rotV(r, f, rl)
+    f = nm(f)
+    u = nm(ad(u, f, -dot(u, f)))
+    o.f, o.u, o.r = f, u, cr(u, f)
+
+
+class Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def hexc(c):
+    if len(c) == 4:
+        c = '#'+''.join(ch*2 for ch in c[1:])
+    return tuple(int(c[i:i+2], 16) for i in (1, 3, 5))
+
+
+# ---------------------------------------------------------------- 3D ship models
+class Model:
+    def __init__(self, s, r):
+        self.v, self.f, self.s, self.r = [], [], s, r
+
+    def finish(self):
+        self.V = np.array(self.v, float)*self.s
+        n = len(self.f)
+        idx = np.zeros((n, 4), int)
+        mask = np.zeros((n, 4), bool)
+        for k, (ii, _) in enumerate(self.f):
+            idx[k, :len(ii)] = ii
+            mask[k, :len(ii)] = True
+        self.idx, self.mask = idx, mask
+        self.cnt = mask.sum(1)
+        self.cols = np.array([c for _, c in self.f], float)
+        self.faces = [ii for ii, _ in self.f]
+
+
+def poly(M, p, c):
+    b = len(M.v)
+    M.v.extend([list(q) for q in p])
+    M.f.append(([b+k for k in range(len(p))], hexc(c)))
+
+
+def box(M, x, y, z, w, h, l, c):
+    b = len(M.v)
+    for a in (-1, 1):
+        for d in (-1, 1):
+            for e in (-1, 1):
+                M.v.append([x+a*w, y+d*h, z+e*l])
+    for q in ([0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]):
+        M.f.append(([b+k for k in q], hexc(c)))
+
+
+def mir(M, p, c):
+    poly(M, p, c)
+    poly(M, [[-v[0], v[1], v[2]] for v in p], c)
+
+
+def build_models():
+    HK = Model(14, 85)  # modular spine freighter-fighter
+    box(HK, 0, .2, 3.2, 1.1, .9, 1.4, '#e9eaee'); box(HK, 0, .2, 2.3, 1.13, .93, .14, '#e07a1a')
+    poly(HK, [[-1.1, -.7, 4.6], [1.1, -.7, 4.6], [0, .2, 6.2]], '#d3d6dc')
+    poly(HK, [[-1.1, 1.1, 4.6], [1.1, 1.1, 4.6], [0, .2, 6.2]], '#d3d6dc')
+    mir(HK, [[1.1, -.7, 4.6], [1.1, 1.1, 4.6], [0, .2, 6.2]], '#c4c8d0')
+    poly(HK, [[-.7, 1.12, 2.7], [.7, 1.12, 2.7], [.5, 1.12, 4.3], [-.5, 1.12, 4.3]], '#2f6aa8')
+    box(HK, 0, 0, -1.2, .35, .35, 3.4, '#8f96a2'); box(HK, 0, 0, .6, 2.1, .14, .14, '#6f7682')
+    box(HK, 0, 0, -2.6, 2.1, .14, .14, '#6f7682')
+    for x in (-2, 2):
+        for y in (-.9, .9):
+            box(HK, x, y, -1, .6, .6, 2.4, '#d8dade'); box(HK, x, y, -.2, .62, .62, .3, '#e07a1a')
+    box(HK, 0, 0, -5, .9, .9, .7, '#5d636e')
+    for x in (-.5, .5):
+        box(HK, x, 0, -5.8, .28, .28, .2, '#ffa04a')
+
+    RD = Model(16, 75)  # dart raider
+    N_, L_, R_, T_, U_, D_ = [0, 0, 5], [-3.6, 0, -2.5], [3.6, 0, -2.5], [0, 0, -1.2], [0, .8, -1.2], [0, -.8, -1.2]
+    for i, p in enumerate([[N_, L_, U_], [N_, U_, R_], [L_, U_, T_], [R_, U_, T_]]):
+        poly(RD, p, '#4a5262' if i < 2 else '#3b424f')
+    for p in [[N_, L_, D_], [N_, D_, R_], [L_, D_, T_], [R_, D_, T_]]:
+        poly(RD, p, '#2c313c')
+    poly(RD, [[-.12, .3, 3], [.12, .3, 3], [.12, .74, -.4], [-.12, .74, -.4]], '#ff2a2a')
+    mir(RD, [[-1.8, 0, -2], [-1.8, 1.3, -2.5], [-1.8, 0, -2.5]], '#59606f')
+    mir(RD, [[-2.2, .02, -1.6], [-3, .02, -2.1], [-2.2, .02, -2.1]], '#b8352c')
+    box(RD, 0, 0, -2.5, .8, .25, .15, '#ff6a1a')
+
+    XW = Model(15, 70)  # forward-swept X-wing fighter
+    box(XW, 0, 0, -1, .7, .55, 3, '#7b8a99')
+    q = [[-.7, -.55, 2], [.7, -.55, 2], [.7, .55, 2], [-.7, .55, 2]]
+    for i in range(4):
+        poly(XW, [q[i], q[(i+1) % 4], [0, 0, 5.4]], '#8c9aa9' if i % 2 else '#6d7b8a')
+    box(XW, 0, .7, .4, .3, .22, .9, '#2f6fa5'); box(XW, 0, 0, 2.05, .72, .57, .08, '#c0322b')
+    box(XW, 0, 0, -4.3, .55, .45, .4, '#444b54'); box(XW, 0, 0, -4.75, .38, .3, .08, '#ff7a2a')
+    for i, a in enumerate((45, 135, 225, 315)):
+        dx, dy = math.cos(a*math.pi/180), math.sin(a*math.pi/180)
+        w = lambda k, z: [dx*k, dy*k, z]
+        lz = lambda k: .5+(k-.6)/3.8*1.1
+        tz = lambda k: -1.8+(k-.6)/3.8*1.7
+
+        def sg(k0, k1, c):
+            poly(XW, [w(k0, lz(k0)), w(k1, lz(k1)), w(k1, tz(k1)), w(k0, tz(k0))], c)
+        sg(.6, 2, '#6b7886' if i % 2 else '#8794a3'); sg(2, 3.5, '#e8e8ee'); sg(3.5, 4.4, '#e3b418')
+
+    SBM = Model(11, 0)
+
+    def ring(R, t, w, N, c1, c2):
+        P = lambda r, z, a: [math.cos(a)*r, math.sin(a)*r, z]
+        for i in range(N):
+            a0, a1 = i/N*6.2832, (i+1)/N*6.2832
+            c = c1 if i % 2 else c2
+            poly(SBM, [P(R+t, -w, a0), P(R+t, -w, a1), P(R+t, w, a1), P(R+t, w, a0)], c)
+            poly(SBM, [P(R-t, -w, a0), P(R-t, -w, a1), P(R-t, w, a1), P(R-t, w, a0)], '#7e8591')
+            poly(SBM, [P(R-t, w, a0), P(R-t, w, a1), P(R+t, w, a1), P(R+t, w, a0)], c)
+            poly(SBM, [P(R-t, -w, a0), P(R-t, -w, a1), P(R+t, -w, a1), P(R+t, -w, a0)], c)
+            if i % 2 == 0:
+                poly(SBM, [P(R+t+.02, -w*.3, a0+.03), P(R+t+.02, -w*.3, a1-.03),
+                           P(R+t+.02, w*.3, a1-.03), P(R+t+.02, w*.3, a0+.03)], '#ffd34a')
+    ring(8, .5, 1.1, 28, '#d9dce2', '#a9aeb9'); ring(5, .4, .8, 24, '#c5c9d1', '#9096a2')
+    box(SBM, 0, 0, 0, 1.3, 1.3, 1.6, '#b9bec8'); box(SBM, 0, 0, 0, .35, .35, 3.6, '#8a909c')
+    box(SBM, 0, 0, 0, 8, .18, .18, '#868d99'); box(SBM, 0, 0, 0, .18, 8, .18, '#868d99')
+    for M in (HK, RD, XW, SBM):
+        M.finish()
+    return HK, RD, XW, SBM
+
+
+HK, RD, XW, SBM = build_models()
+TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=10),
+      Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=5),
+      Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=15)]
+LT = np.array(nm((.5, .8, -.3)))
+
+
+# ---------------------------------------------------------------- audio synthesis
+def expseg(v0, v1, n):
+    if n <= 0:
+        return np.zeros(0)
+    return v0*(v1/v0)**(np.arange(n)/n)
+
+
+def ramp3(a, b, c, t1, t2, t3, total):
+    """a -exp-> b over [0,t1], hold b to t2, b -exp-> c to t3, hold c to total."""
+    n1, n2, n3, nt = int(t1*SR), int(t2*SR), int(t3*SR), int(total*SR)
+    return np.concatenate([expseg(a, b, n1), np.full(n2-n1, b), expseg(b, c, n3-n2), np.full(max(0, nt-n3), c)])[:nt]
+
+
+def osc(ty, f):
+    ph = np.cumsum(f)/SR
+    if ty == 'sine':
+        return np.sin(2*np.pi*ph)
+    if ty == 'square':
+        return np.where((ph % 1) < .5, 1.0, -1.0)
+    if ty == 'sawtooth':
+        return 2*((ph+.5) % 1)-1
+    return 1-4*np.abs(((ph+.25) % 1)-.5)  # triangle
+
+
+def _resp(fr, fc, ty, Q):
+    w = fr/max(fc, 1.0)
+    q = 10**(Q/20) if ty in ('lowpass', 'highpass') else Q  # Web Audio semantics
+    den = np.sqrt((1-w*w)**2+(w/q)**2)+1e-12
+    if ty == 'lowpass':
+        return 1/den
+    if ty == 'highpass':
+        return w*w/den
+    return (w/q)/den
+
+
+def filt(x, ty, fc, Q=1.0, N=None, circular=False):
+    """Biquad-shaped (zero-phase) filter. Scalar fc: one FFT. Array fc: STFT sweep."""
+    n = len(x)
+    if np.isscalar(fc):
+        if circular:
+            return np.fft.irfft(np.fft.rfft(x)*_resp(np.fft.rfftfreq(n, 1/SR), fc, ty, Q), n)
+        m = 1 << int(math.ceil(math.log2(n+SR//2)))
+        y = np.fft.irfft(np.fft.rfft(x, m)*_resp(np.fft.rfftfreq(m, 1/SR), fc, ty, Q), m)
+        return y[:n]
+    fc = np.asarray(fc, float)
+    if N is None:
+        N = 4096 if fc.min() < 300 else 1024
+    hop, M = N//4, 2*N
+    win = np.hanning(N)
+    xp = np.concatenate([np.zeros(N), x, np.zeros(N)])
+    fp = np.concatenate([np.full(N, fc[0]), fc, np.full(N, fc[-1])])
+    out = np.zeros(len(xp)+2*N)
+    fr = np.fft.rfftfreq(M, 1/SR)
+    for s in range(0, len(xp)-N+1, hop):
+        blk = xp[s:s+N]*win
+        y = np.roll(np.fft.irfft(np.fft.rfft(blk, M)*_resp(fr, fp[s+N//2], ty, Q), M), N//2)
+        o = s-N//2+N
+        out[o:o+M] += y
+    return out[2*N:2*N+n]/(win.sum()/hop)
+
+
+def noise(n): return np.random.uniform(-1, 1, n)
+
+
+def tn(ty, f0, f1, d, vol):
+    n = int(d*SR)
+    return osc(ty, expseg(f0, f1, n))*expseg(vol, .001, n)
+
+
+def nz(ty, f0, f1, d, vol, q=1.0, N=None):
+    n = int(d*SR)
+    return filt(noise(n), ty, expseg(f0, f1, n), q, N)*expseg(vol, .001, n)
+
+
+def mix(parts, extra=0.0):
+    total = max(int(o*SR)+len(a) for o, a in parts)+int(extra*SR)
+    out = np.zeros(total)
+    for o, a in parts:
+        i = int(o*SR)
+        out[i:i+len(a)] += a
+    return out
+
+
+def render_music(kind):
+    hp_noise = {}
+
+    def nbuf(hp):
+        if hp not in hp_noise:
+            hp_noise[hp] = filt(noise(SR*5), 'highpass', float(hp))
+        return hp_noise[hp]
+    if kind == 'valk':
+        e, start, mgv, dly, fbv = .11, .05, .55, .16, .25
+        length = start+12*9*e+2
+    else:
+        e, start, mgv, dly, fbv = .13, .05, .6, .14, .22
+        length = start+16*8*e+.05+2.6+5.6+2
+    n = int(length*SR)
+    saw, oth, dry = np.zeros(n), np.zeros(n), np.zeros(n)
+
+    def put(buf, t, a):
+        i = int(t*SR)
+        a = a[:max(0, n-i)]
+        buf[i:i+len(a)] += a
+
+    def nt(t, d, m, ty, v):
+        ln = int((d+.03)*SR)
+        n1, n2, n3 = int(.01*SR), int(max(.012, d*.65)*SR), int(d*SR)
+        env = np.concatenate([expseg(.0001, v, n1), np.full(n2-n1, v), expseg(v, .0001, n3-n2), np.full(ln-n3, .0001)])
+        put(saw if ty == 'sawtooth' else oth, t, osc(ty, np.full(ln, 440*2**((m-69)/12)))*env)
+
+    def nh(t, d, v, hp):
+        ln = int(d*SR)
+        b = nbuf(hp)
+        o = random.randrange(0, len(b)-ln)
+        put(dry, t, b[o:o+ln]*expseg(v, .0001, ln))
+
+    def tp(t, v):
+        ln = int(.25*SR)
+        f = np.concatenate([expseg(120, 55, int(.16*SR)), np.full(ln-int(.16*SR), 55.0)])
+        g = np.concatenate([expseg(v, .0001, int(.22*SR)), np.full(ln-int(.22*SR), .0001)])
+        put(dry, t, osc('sine', f)*g)
+        nh(t, .06, v*.4, 300)
+
+    if kind == 'valk':
+        t0 = start
+        G = [[71, 74, 78], [83, 81, 78], [76, 79, 83], [86, 83, 79], [78, 81, 86], [85, 81, 78], [83, 86, 90], [90, 86, 83], [81, 83, 86]]
+        R = [47, 47, 47, 47, 40, 40, 38, 42, 47, 40, 42, 47]
+        bar = lambda b: t0+b*9*e
+        for k in range(36):
+            nt(t0+k*e*.5, e*.45, 85 if k % 2 else 83, 'square', .04)
+        nt(t0, 18*e, 47, 'triangle', .22); nt(t0, 18*e, 59, 'triangle', .08)
+        for k in range(18):
+            tp(t0+k*e, .03+k*.012)
+        for b in range(2, 11):
+            B, r, g, th_ = bar(b), R[b], G[b-2], (4 if b == 6 else 3)
+            for q in range(3):
+                T, p = B+q*3*e, g[q]
+                nt(T, 1.5*e, p, 'square', .055); nt(T+1.5*e, .5*e, p, 'square', .055); nt(T+2*e, e, p, 'square', .055)
+                nt(T, 1.4*e, r+(7 if q == 1 else 0), 'triangle', .22)
+                for o in (0, 2):
+                    for i in (0, th_, 7):
+                        nt(T+o*e, e*.7, r+24+i, 'sawtooth', .02)
+                tp(T, .08 if q else .22)
+        B = bar(11)
+        nt(B, 9*e, 83, 'square', .06)
+        for m in (47, 59):
+            nt(B, 9*e, m, 'triangle', .22)
+        for m in (59, 62, 66, 71):
+            nt(B, 9*e, m, 'sawtooth', .03)
+        tp(B, .35); nh(B, 1.2, .12, 4000)
+    else:
+        t0, s = start, e
+        L = [[62, 66, 69, 74, 78, 74, 69, 66], [64, 67, 71, 76, 79, 76, 71, 67], [66, 69, 73, 78, 81, 78, 73, 69], [69, 73, 76, 81, 76, 73, 69, 64],
+             [67, 71, 74, 79, 83, 79, 74, 71], [69, 73, 76, 81, 85, 81, 76, 73], [74, 78, 81, 86, 81, 78, 74, 78], [73, 76, 79, 85, 79, 76, 73, 69]]
+        CH = [[62, 66, 69], [64, 67, 71], [66, 69, 73], [69, 73, 76], [67, 71, 74], [69, 73, 76], [74, 78, 81], [73, 76, 79]]
+        Bs = [[38, 38], [40, 40], [42, 42], [45, 45], [43, 43], [45, 45], [38, 50], [45, 45]]
+        for p in range(2):
+            for b in range(8):
+                T0 = t0+(p*8+b)*8*s
+                for i in range(8):
+                    t = T0+i*s
+                    nt(t, s*.95, L[b][i]+12*p, 'square', .05)
+                    if i % 2 == 0:
+                        for m in CH[b]:
+                            nt(t, s*1.7, m, 'sawtooth', .025)
+                        nh(t, .03, .05, 7000)
+                    if i == 4:
+                        nh(t, .09, .12, 1800)
+                    if p and i == 0:
+                        tp(t, .25)
+                for h in range(2):
+                    nt(T0+h*4*s, s*3.6, Bs[b][h], 'triangle', .2); nt(T0+h*4*s, s*3.6, Bs[b][h]+12, 'triangle', .07)
+        tf = t0+16*8*s+.05
+
+        def ch(t, notes, bs, d):
+            for m in notes:
+                nt(t, d, m, 'square', .045)
+            for m in notes:
+                nt(t, d, m-12, 'sawtooth', .035)
+            for m in bs:
+                nt(t, d, m, 'triangle', .22)
+            tp(t, .35)
+        An, Dn = [69, 73, 76, 81], [74, 78, 81, 86]
+        for k in (0, .34, .68):
+            ch(tf+k, An, [33, 45], .3)
+        for k in (1.2, 1.54, 1.88):
+            ch(tf+k, Dn, [26, 38], .3)
+        ch(tf+2.6, Dn, [26, 38, 50], 5.6); nh(tf+2.6, 3.2, .15, 4000)
+        for i in range(24):
+            tp(tf+2.6+i*.14, .05+i*.012)
+    mg = (filt(saw, 'lowpass', 2200.0)+filt(oth, 'lowpass', 6000.0)+dry)*mgv
+    D = int(dly*SR)
+    dl = np.zeros(n)
+    for st in range(D, n, D):
+        k = min(D, n-st)
+        dl[st:st+k] = mg[st-D:st-D+k]+fbv*dl[st-D:st-D+k]
+    out = mg+dl
+    out = np.tanh(out*1.6/max(1e-6, np.abs(out).max()))*.6
+    return out
+
+
+def amb_loop(f, L=4.0):
+    n = int(L*SR)
+    q = lambda hz: round(hz*L)/L
+    t = np.arange(n)
+    h = np.sin(2*np.pi*q(55)*t/SR)+osc('triangle', np.full(n, q(110.7)))
+    h = filt(h, 'lowpass', 300.0, circular=True)*.14
+    e = filt(osc('sawtooth', np.full(n, q(38+f*95))), 'lowpass', 300+f*700, circular=True)*(.015+f*.04)
+    ns = filt(noise(n), 'lowpass', 500+f*2200, circular=True)*(.08+f*.35)
+    n2 = filt(noise(n), 'highpass', 1500+f*2500, circular=True)*(.01+f*.12)
+    return (h+e+ns+n2)*.45
+
+
+def siren_loop():
+    L = 5/1.4
+    n = int(L*SR)
+    fc = round(800*L)/L
+    t = np.arange(n)/SR
+    s = osc('sawtooth', fc+300*np.sin(2*np.pi*1.4*t))
+    return filt(s, 'lowpass', 2200.0, circular=True)*.07
+
+
+def blip():
+    k = random.random()
+    if k < .45:
+        return tn('square', rnd(700, 1800), rnd(700, 1800), .07, .025)
+    if k < .7:
+        return mix([(0, tn('square', 1200, 1200, .05, .025)), (.11, tn('square', 1500, 1500, .05, .025))])
+    if k < .9:
+        return nz('bandpass', rnd(300, 900), rnd(300, 900), .35, .12, 3, N=1024)
+    return tn('sawtooth', rnd(90, 140), rnd(60, 90), .5, .04)
+
+
+def crack():
+    parts = [(0, tn('sine', rnd(60, 100), rnd(24, 38), rnd(.2, .34), 1)),
+             (0, tn('triangle', rnd(90, 150), rnd(35, 60), rnd(.12, .2), .5)),
+             (0, nz('lowpass', rnd(500, 900), 60, rnd(.1, .2), .8, 1))]
+    t = 0.0
+    for _ in range(2+random.randrange(4)):
+        f = rnd(60, 550)
+        parts += [(t, nz('highpass', rnd(1250, 3250), rnd(600, 1500), rnd(.012, .035), .7, 1, N=256)),
+                  (t, tn('sawtooth', f, f*rnd(.4, 1.6), rnd(.022, .055), .3)),
+                  (t, tn('square', f*rnd(1.4, 2.6), f*rnd(.5, 1), rnd(.015, .035), .18))]
+        t += rnd(.01, .04)
+    return np.tanh(mix(parts))
+
+
+def render_sfx():
+    S = {}
+    n = int(.34*SR)
+    f = np.concatenate([expseg(1400, 560, int(.05*SR)), expseg(560, 210, int(.27*SR))])
+    f = np.concatenate([f, np.full(n-len(f), 210.0)])
+    env = np.concatenate([np.linspace(.001, .34, int(.008*SR)), expseg(.34, .001, int(.322*SR))])
+    env = np.concatenate([env, np.full(n-len(env), .001)])
+    S['laser'] = mix([(0, (osc('sine', f)+osc('triangle', 2*f)*(.07/.34))*env), (0, tn('sine', 150, 42, .28, .45)),
+                      (0, tn('triangle', 300, 70, .2, .12)), (0, nz('lowpass', 500, 60, .2, .3, 1))])
+    pw = tn('square', 1600, 380, .09, .05)
+    S['pew'] = mix([(0, pw), (.13, pw)])
+    S['boom'] = np.tanh(mix([(0, nz('lowpass', 2500, 50, 1.6, .7, .7)), (0, nz('lowpass', 260, 22, 3.4, 1, 1.2)),
+                             (0, tn('sine', 60, 14, 3.2, 1)), (0, tn('sine', 40, 12, 3.6, .8)),
+                             (0, nz('highpass', 4000, 1200, .5, .14, N=1024)),
+                             (.42, nz('lowpass', 200, 25, 2, .7, 1)), (.42, tn('sine', 48, 13, 1.8, .6))]))
+    d = 8.1
+    w1 = filt(noise(int(d*SR)), 'lowpass', ramp3(120, 1000, 150, 2.5, 5.5, 8, d))*ramp3(.05, 1.2, .01, 2.5, 5.5, 8, d)
+    w2 = osc('sawtooth', ramp3(28, 75, 30, 2.5, 5.5, 8, d))*ramp3(.02, .18, .01, 2.5, 5.5, 8, d)
+    S['warp'] = np.tanh(w1+w2)
+    S['sbbeep'] = mix([(o, tn('triangle', f, f, dd, .26)) for o, f, dd in ((0, 196, .1), (.12, 196, .1), (.24, 196, .1), (.36, 155.6, .3))])
+    S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
+    n = int(.47*SR)
+    g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
+    note = lambda fr: (osc('sawtooth', np.full(n, fr))+osc('square', np.full(n, fr)))*g
+    S['fuel'] = filt(mix([(0, note(130.81)), (.55, note(196.0))]), 'lowpass', 1200.0)
+    return S
+
+
+class Audio:
+    """Pre-renders every sound on a background thread; plays them through pygame.mixer."""
+    MUSIC, AMB_A, AMB_B, SIREN = 0, 1, 2, 3
+
+    def __init__(self):
+        self.ok = pygame.mixer.get_init() is not None
+        self.snd, self.amb, self.blips, self.cracks = {}, {}, [], []
+        self.music = {}
+        self.amb_level, self.amb_ch = None, 0
+        self.siren_on = False
+        self.nFT = 0.0
+        self.nBp = 0.0
+        self.pending_music = None
+        if not self.ok:
+            return
+        self.stereo = pygame.mixer.get_init()[2] >= 2
+        pygame.mixer.set_num_channels(32)
+        pygame.mixer.set_reserved(4)
+        self.ch = [pygame.mixer.Channel(i) for i in range(4)]
+        threading.Thread(target=self._render, daemon=True).start()
+
+    def _mk(self, a):
+        a = np.clip(a, -1, 1)
+        i = (a*32767).astype(np.int16)
+        if self.stereo:
+            i = np.ascontiguousarray(np.column_stack([i, i]))
+        return pygame.sndarray.make_sound(i)
+
+    def _render(self):
+        try:
+            for k, v in render_sfx().items():
+                self.snd[k] = self._mk(v)
+            for lv in range(11):
+                self.amb[lv] = self._mk(amb_loop(lv/10))
+            self.snd['siren'] = self._mk(siren_loop())
+            self.blips = [self._mk(blip()) for _ in range(20)]
+            self.cracks = [self._mk(crack()) for _ in range(12)]
+            for k in ('valk', 'coda'):
+                self.music[k] = self._mk(render_music(k))
+                if self.pending_music == k:
+                    self.play_music(k)
+        except Exception as ex:  # audio is optional; never take the game down
+            print('raiderz: audio rendering failed:', ex, file=sys.stderr)
+
+    def play(self, name, vol=1.0):
+        if not self.ok or name not in self.snd:
+            return
+        c = self.snd[name].play()
+        if c:
+            c.set_volume(cl(vol, 0, 1))
+
+    def play_crack(self):
+        if self.ok and self.cracks:
+            random.choice(self.cracks).play()
+
+    def play_music(self, k):
+        if not self.ok:
+            return
+        if k in self.music:
+            self.pending_music = None
+            self.ch[self.MUSIC].play(self.music[k])
+        else:
+            self.pending_music = k
+
+    def stop_music(self):
+        if self.ok:
+            self.pending_music = None
+            self.ch[self.MUSIC].fadeout(40)
+
+    def ambient(self, on, level):
+        if not self.ok:
+            return
+        lv = level if on else None
+        if lv == self.amb_level or (lv is not None and lv not in self.amb):
+            return
+        old = self.ch[self.AMB_A+self.amb_ch]
+        old.fadeout(300 if lv is None else 200)
+        self.amb_level = lv
+        if lv is not None:
+            self.amb_ch ^= 1
+            self.ch[self.AMB_A+self.amb_ch].play(self.amb[lv], loops=-1, fade_ms=200)
+        if on and self.blips and now() > self.nBp:
+            self.nBp = now()+rnd(2.5, 7)
+            c = random.choice(self.blips).play()
+            if c:
+                c.set_volume(1)
+
+    def siren(self, on):
+        if not self.ok or 'siren' not in self.snd or on == self.siren_on:
+            return
+        self.siren_on = on
+        if on:
+            self.ch[self.SIREN].play(self.snd['siren'], loops=-1, fade_ms=100)
+        else:
+            self.ch[self.SIREN].fadeout(150)
+
+    def fuel_tone(self, on):
+        if not on:
+            self.nFT = 0.0
+            return
+        if now() >= self.nFT:
+            self.nFT = now()+2
+            self.play('fuel')
+
+    def pause_all(self, on):
+        if self.ok:
+            (pygame.mixer.pause if on else pygame.mixer.unpause)()
+
+
+SPD = shutil.which('spd-say')
+ESPEAK = shutil.which('espeak-ng') or shutil.which('espeak')
+
+
+def say(t):
+    try:
+        if SPD:
+            subprocess.Popen([SPD, '-t', 'female1', '-p', '30', t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif ESPEAK:
+            subprocess.Popen([ESPEAK, '-v', 'en+f3', '-p', '70', t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def speech_cancel():
+    try:
+        if SPD:
+            subprocess.Popen([SPD, '-C'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- nebula textures
+def _vn(x, y, s):
+    xi, yi = np.floor(x), np.floor(y)
+    xf, yf = x-xi, y-yi
+
+    def h(a, b):
+        n = np.sin(a*127.1+b*311.7+s*74.7)*43758.5453
+        return n-np.floor(n)
+    u, v = xf*xf*(3-2*xf), yf*yf*(3-2*yf)
+    return h(xi, yi)*(1-u)*(1-v)+h(xi+1, yi)*u*(1-v)+h(xi, yi+1)*(1-u)*v+h(xi+1, yi+1)*u*v
+
+
+def _fbm(x, y, s):
+    a, t = .5, 0
+    for i in range(5):
+        t = t+a*_vn(x, y, s+i)
+        x, y, a = x*2.03, y*2.03, a*.5
+    return t
+
+
+def make_neb(seed, c1, c2, c3, N=192):
+    i, j = np.meshgrid(np.arange(N), np.arange(N), indexing='ij')  # (x, y)
+    u, v = i/N*4, j/N*4
+    w = _fbm(u+_fbm(u, v, seed)*1.6, v+_fbm(u+5, v, seed+9)*1.6, seed)
+    fall = np.maximum(0, 1-np.hypot(i/N-.5, j/N-.5)*2)
+    dust = _fbm(u*1.7+9, v*1.7, seed+30)
+    a = np.clip(w**1.6*2.4*fall*fall*(1-np.maximum(0, dust-.48)*1.8), 0, 1)
+    t = np.clip(w*1.8-.3, 0, 1)
+    c1, c2, c3 = (np.array(c, float) for c in (c1, c2, c3))
+    rgb = np.clip(c1*(1-t[..., None])+c2*t[..., None]+c3*(t**3)[..., None], 0, 255)
+    pm = rgb*a[..., None]
+    for _ in range(70):
+        px, py = random.randrange(N), random.randrange(N)
+        r = 2 if random.random() < .1 else 1
+        pm[px:px+r, py:py+r] += 255*(.5+random.random()*.5)
+    pm = np.clip(pm*.9, 0, 255).astype(np.uint8)
+    return pygame.surfarray.make_surface(pm)
+
+
+# ---------------------------------------------------------------- drawing helpers
+_fonts, _tcache = {}, {}
+FONT_PATH = None
+
+
+def font(z):
+    f = _fonts.get(z)
+    if f is None:
+        f = pygame.font.Font(FONT_PATH, z)
+        _fonts[z] = f
+    return f
+
+
+def tx(surf, s, x, y, c='#7fe8ff', z=20, a='left'):
+    s = str(s)
+    key = (s, c, z)
+    img = _tcache.get(key)
+    if img is None:
+        if len(_tcache) > 600:
+            _tcache.clear()
+        img = font(z).render(s, True, hexc(c) if isinstance(c, str) else c)
+        _tcache[key] = img
+    w = img.get_width()
+    x = x-w/2 if a == 'center' else (x-w if a == 'right' else x)
+    surf.blit(img, (round(x), round(y-font(z).get_ascent())))
+
+
+def shade(surf, rect, rgb, a):
+    """Composite a translucent colour over rect (canvas 'source-over' fill)."""
+    r = pygame.Rect(rect).clip(surf.get_rect())
+    if r.w <= 0 or r.h <= 0:
+        return
+    k = int(255*(1-a))
+    surf.fill((k, k, k), r, special_flags=pygame.BLEND_RGB_MULT)
+    if any(rgb):
+        surf.fill(tuple(int(c*a) for c in rgb), r, special_flags=pygame.BLEND_RGB_ADD)
+
+
+def grad_shape(dest, bbox, p0, p1, stops, draw_mask):
+    x0, y0, w, h = bbox
+    X, Y = np.meshgrid(np.arange(x0, x0+w)+.5, np.arange(y0, y0+h)+.5, indexing='ij')
+    dx, dy = p1[0]-p0[0], p1[1]-p0[1]
+    t = np.clip(((X-p0[0])*dx+(Y-p0[1])*dy)/(dx*dx+dy*dy), 0, 1)
+    pos = [s[0] for s in stops]
+    cols = np.array([hexc(s[1]) for s in stops], float)
+    rgb = np.stack([np.interp(t, pos, cols[:, k]) for k in range(3)], -1).astype(np.uint8)
+    gs = pygame.surfarray.make_surface(rgb)
+    m = pygame.Surface((w, h), pygame.SRCALPHA)
+    m.fill((0, 0, 0, 0))
+    draw_mask(m, -x0, -y0)
+    m.blit(gs, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+    dest.blit(m, (x0, y0))
+
+
+def ipt(p):
+    return (int(cl(p[0], -30000, 30000)), int(cl(p[1], -30000, 30000)))
+
+
+def circle(surf, c, p, r, w=0):
+    r = int(round(min(r, 20000)))
+    if r >= 1:
+        pygame.draw.circle(surf, c, ipt(p), r, w)
+
+
+_glow = {}
+
+
+def glow(dst, x, y, r, c, q):
+    """Additive two-tone glow ball (canvas 'lighter' arcs)."""
+    r = min(r, 700)
+    ri = int(r) if r < 48 else int(48*1.08**round(math.log(r/48, 1.08)))
+    qi = int(round(cl(q, 0, 1)*10))
+    if qi == 0 or ri < 1:
+        return
+    key = (c, qi, ri)
+    s = _glow.get(key)
+    if s is None:
+        if len(_glow) > 3000:
+            _glow.clear()
+        qq = qi/10
+        s = pygame.Surface((2*ri+2, 2*ri+2))
+        s.fill((0, 0, 0))
+        oc = tuple(int(k*qq*.3) for k in c)
+        pygame.draw.circle(s, oc, (ri+1, ri+1), ri)
+        ic = tuple(min(255, oc[k]+int((255, 235, 170)[k]*qq*.5)) for k in range(3))
+        pygame.draw.circle(s, ic, (ri+1, ri+1), max(1, int(ri*.45)))
+        _glow[key] = s
+    dst.blit(s, (int(x)-ri-1, int(y)-ri-1), special_flags=pygame.BLEND_RGB_ADD)
+
+
+# ---------------------------------------------------------------- game
+BTN = [Obj(x=1206, w=66, k='joystick', l='JOYSTICK'), Obj(x=1276, w=100, k='rev', l='REVERSE Y-AXIS'),
+       Obj(x=1380, w=54, k='mouse', l='MOUSE'), Obj(x=1438, w=68, k='keyboard', l='KEYBOARD'),
+       Obj(x=1510, w=56, k='touch', l='TOUCH')]
+SSZ = 6000
+BGC = (2, 3, 10)
+
+
+class Game:
+    def __init__(self, screen, audio):
+        self.screen, self.audio = screen, audio
+        self.view = pygame.Surface((VW, LH)).convert()
+        self.addl = pygame.Surface((VW, LH)).convert()
+        self.cam = Obj(p=(0, 0, 0), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1))
+        self.st, self.paused, self.th, self.energy, self.fuel, self.dmg, self.score = 'title', False, 3, 100.0, 100.0, 0.0, 0
+        self.ps = [0, 0]
+        self.FL, self.SB, self.OF = [], [], []
+        self.EN, self.LS, self.EM, self.PT = [], [], [], []
+        self.cool, self.BASE, self.msgT, self.msg, self.sbT, self.wpN, self.mvN = 0.0, None, 0.0, '', 0.0, 0, 0
+        self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
+        self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
+        self.mx, self.my, self.mdown = float(CX), float(CY), False
+        self.KD = {}
+        self.TN, self.tid, self.tst = [0.0, 0.0], None, [0.0, 0.0]
+        self.jU = self.jD = False
+        self.joys = {}
+        self.stars = np.random.uniform(0, SSZ, (800, 3))
+        neb = [((.5, .2, .8), .6, 1, [200, 50, 120], [60, 110, 255], [255, 230, 200]),
+               ((-.7, -.1, .6), .75, 7, [255, 120, 30], [30, 170, 170], [255, 240, 200]),
+               ((.1, -.5, -.8), .65, 13, [220, 40, 50], [70, 60, 200], [255, 200, 180]),
+               ((-.3, .3, .9), .45, 21, [40, 160, 200], [160, 60, 200], [220, 255, 255]),
+               ((.75, -.25, .55), .35, 33, [230, 90, 40], [200, 40, 120], [255, 230, 160]),
+               ((.3, .2, -.9), .5, 45, [70, 200, 120], [40, 90, 200], [230, 255, 230])]
+        self.BG = [Obj(d=nm(d), r=r, t=make_neb(sd, a, b, c).convert()) for d, r, sd, a, b, c in neb]
+        self.build_static()
+
+    # ------------------------------------------------ input helpers
+    def pad(self):
+        for j in self.joys.values():
+            return j
+        return None
+
+    @staticmethod
+    def dz(v): return 0 if abs(v) < .15 else v
+
+    def pad_state(self, j):
+        ax = [j.get_axis(i) if j.get_numaxes() > i else 0.0 for i in (0, 1)]
+        fire = j.get_numbuttons() > 0 and j.get_button(0)
+        hy = j.get_hat(0)[1] if j.get_numhats() > 0 else 0
+        up = hy > 0 or (j.get_numbuttons() > 12 and j.get_button(11))
+        dn = hy < 0 or (j.get_numbuttons() > 12 and j.get_button(12))
+        return ax, fire, up, dn
+
+    def wc(self, x, y): return round(3+math.hypot(x-self.ps[0], y-self.ps[1])*3)
+
+    # ------------------------------------------------ world setup
+    def new_game(self):
+        FL = [[None]*8 for _ in range(8)]
+        SB = [[False]*8 for _ in range(8)]
+        bs = []
+        k, tot = 0, math.floor(rnd(2, 5))
+        while k < tot:
+            x, y = math.floor(rnd(2, 6)), math.floor(rnd(2, 6))
+            if SB[y][x]:
+                continue
+            SB[y][x] = True
+            bs.append((x, y))
+            k += 1
+        dm = lambda x, y: min(max(abs(b[0]-x), abs(b[1]-y)) for b in bs)
+        ed = [(x, y) for y in range(8) for x in range(8) if x == 0 or y == 0 or x == 7 or y == 7]
+        cd = [c for c in ed if dm(*c) >= 3]
+        if len(cd) < 6:
+            cd = [c for c in ed if dm(*c) >= 2]
+        random.shuffle(cd)
+        OF = []
+        N = 6+math.floor(rnd(0, 15))
+        mk = lambda: [random.choice((0, 0, 1, 1, 2)) for _ in range(math.floor(rnd(2, 5)))]
+        inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
+        ci = 0
+        for _ in range(N):
+            if random.random() >= .4 and ci < len(cd) and ci < 5:
+                c = cd[ci]; ci += 1
+                FL[c[1]][c[0]] = mk()
+            else:
+                tries = 0
+                while True:
+                    x, y = math.floor(rnd(-3, 11)), math.floor(rnd(-3, 11))
+                    tries += 1
+                    if not ((inM(x, y) or any(o.x == x and o.y == y for o in OF)) and tries < 200):
+                        break
+                if not inM(x, y):
+                    OF.append(Obj(x=x, y=y, s=mk()))
+        self.FL, self.SB, self.OF = FL, SB, OF
+        fr = [[x, y] for y in range(8) for x in range(8) if not FL[y][x] and not SB[y][x]]
+        self.ps = random.choice(fr)
+        self.BASE, self.msgT, self.sbT, self.wpN, self.mvN = None, 0.0, 0.0, 0, 0
+        self.dmgAl = self.fuelAl = False
+        self.overMsg = 'SHIP DESTROYED'
+        speech_cancel()
+        self.energy, self.fuel, self.dmg, self.score, self.th = 100.0, 100.0, 0.0, 0, 3
+        self.EN, self.LS, self.EM, self.PT = [], [], [], []
+        self.paused = False
+        self.cam.r, self.cam.u, self.cam.f = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+        self.st, self.rsh = 'play', 0.0
+        self.audio.stop_music()
+        self.audio.play_music('valk')
+
+    def spawn(self, fl):
+        c = self.cam
+        for t in fl:
+            dist = rnd(2500, 3800)
+            d = nm(ad(ad(mul(c.r, rnd(-1, 1)), c.u, rnd(-.4, .4)), c.f, rnd(.4, 1)))
+            p = ad(c.p, d, dist)
+            e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=TY[t].hp, cd=rnd(1, 3),
+                    mode='atk', mt=0.0, bd=(0, 0, 1), dead=False)
+            turn(e, 0, 0, 0)
+            self.EN.append(e)
+
+    def move_fleets(self, kill):
+        FL, SB, OF = self.FL, self.SB, self.OF
+        bs = [(x, y) for y in range(8) for x in range(8) if SB[y][x]]
+        if not bs:
+            return
+        lst = [Obj(x=x, y=y, s=FL[y][x], o=None) for y in range(8) for x in range(8) if FL[y][x]]
+        lst += [Obj(x=o.x, y=o.y, s=o.s, o=o) for o in OF]
+        random.shuffle(lst)
+        inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
+
+        def occ(x, y):
+            if inM(x, y):
+                return bool(FL[y][x] or SB[y][x])
+            return any(o.x == x and o.y == y for o in OF)
+        cheb = lambda a, b: max(abs(a[0]-b[0]), abs(a[1]-b[1]))
+        onC = sum(1 for r in FL for c in r if c)  # at most 5 fleets inside the map
+        for f in lst:
+            x, y = f.x, f.y
+            if f.o and onC >= 5:
+                continue
+            b, bd = bs[0], 99
+            for q in bs:
+                d = cheb(q, (x, y))
+                if d < bd:
+                    bd, b = d, q
+            if bd <= 1:
+                continue
+            best, bsc = None, 99
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if not dx and not dy:
+                        continue
+                    nx, ny = x+dx, y+dy
+                    if occ(nx, ny) or (not f.o and not inM(nx, ny)):
+                        continue
+                    s = cheb(b, (nx, ny))+math.hypot(b[0]-nx, b[1]-ny)*.01
+                    if s < bsc:
+                        bsc, best = s, (nx, ny)
+            if best and cheb(b, best) <= bd:
+                if f.o:
+                    if inM(*best):
+                        FL[best[1]][best[0]] = f.o.s
+                        OF.remove(f.o)
+                        onC += 1
+                    else:
+                        f.o.x, f.o.y = best
+                else:
+                    FL[y][x] = None
+                    FL[best[1]][best[0]] = f.s
+        self.check_bases(kill)
+
+    def check_bases(self, kill):
+        FL, SB, ps = self.FL, self.SB, self.ps
+        for by in range(8):
+            for bx in range(8):
+                if not SB[by][bx]:
+                    continue
+                n = 0
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        if not dx and not dy:
+                            continue
+                        x, y = bx+dx, by+dy
+                        if 0 <= x < 8 and 0 <= y < 8 and FL[y][x]:
+                            n += 1
+                adjP = max(abs(ps[0]-bx), abs(ps[1]-by)) == 1 and FL[ps[1]][ps[0]]
+                if n >= 2 and kill and not adjP:
+                    SB[by][bx] = False
+                    self.sbT = 5
+                    self.audio.play('sbbeep')
+
+    def mk_base(self):
+        c = self.cam
+        d = nm(ad(ad(mul(c.r, rnd(-.6, .6)), c.u, rnd(-.3, .3)), c.f, 1))
+        p = ad(c.p, d, rnd(2000, 3000))
+        b = Obj(b=True, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), ang=0.0, inn=False)
+        turn(b, rnd(.5, .9), rnd(-.5, .5), 0)
+        self.BASE = b
+
+    def boom(self, p, k, cols=None):
+        PT = self.PT
+        for i in range(5):
+            PT.append(Obj(k='g', p=p, v=rv(120*k), l=rnd(.6, 1.2), L=1.2, s=rnd(60, 130)*k, c=(255, 160, 40) if i % 2 else (255, 90, 20)))
+        for _ in range(70):
+            PT.append(Obj(k='s', p=p, v=rv(rnd(200, 1000)*k), l=rnd(.5, 1.4), L=1.4))
+        cols = cols or [(120, 126, 136), (200, 200, 205), (230, 120, 40)]
+        for i in range(24):
+            PT.append(Obj(k='c', p=p, v=rv(rnd(80, 520)*k), l=rnd(1.6, 3), L=3, rot=rnd(0, 6), sz=rnd(5, 16)*k, c=tuple(cols[i % 3])))
+
+    def hit_fx(self, p):
+        for _ in range(10):
+            self.PT.append(Obj(k='s', p=p, v=rv(rnd(100, 500)), l=rnd(.2, .5), L=.5))
+        self.PT.append(Obj(k='g', p=p, v=(0, 0, 0), l=.3, L=.3, s=30, c=(120, 255, 140)))
+
+    def shoot(self):
+        c = self.cam
+        side = 1 if self.shotN % 2 else -1
+        self.shotN += 1
+        o = ad(ad(c.p, c.r, side*55), c.u, -30)
+        d = nm(sub(ad(c.p, c.f, 3000), o))
+        self.LS.append(Obj(p=ad(o, c.f, 30), v=mul(d, 5200), l=1.6))
+        self.energy -= .9
+        self.cool = .11
+        self.audio.play('laser')
+
+    def upd_enemy(self, e, dt):
+        T = TY[e.t]
+        d = sub(self.cam.p, e.p)
+        dist = vlen(d)
+        e.mt -= dt
+        if e.mode == 'atk':
+            w = nm(d)
+            if dist < 750:
+                e.mode, e.mt, e.bd = 'brk', rnd(1.8, 3), nm(ad(rv(1), e.f, 1.5))
+        else:
+            w = e.bd
+            if e.mt <= 0:
+                e.mode = 'atk'
+        lx, ly, lz = dot(w, e.r), dot(w, e.u), dot(w, e.f)
+        if lz < 0 and abs(lx) < .3:
+            lx = -1 if lx < 0 else 1
+        yc, pc = cl(lx*3, -1, 1), cl(ly*3, -1, 1)
+        turn(e, yc*T.tr*dt, pc*T.tr*dt, (-yc*.7-e.r[1])*3*dt)
+        e.p = ad(e.p, e.f, T.sp*dt)
+        e.cd -= dt
+        if e.cd <= 0 and e.mode == 'atk' and dist < 2600 and dot(e.f, nm(d)) > .97:
+            e.cd = T.fi*rnd(.8, 1.3)
+            self.EM.append(Obj(p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
+            self.audio.play('pew', min(1, 1800/dist))
+
+    def auto_aim(self):
+        c = self.cam
+        for e in self.EN:
+            d = sub(e.p, c.p)
+            z = dot(d, c.f)
+            if 0 < z < 4500 and z/vlen(d) > .985:
+                return True
+        return False
+
+    def update(self, dt):
+        cam = self.cam
+        self.sbT -= dt
+        if self.st != 'warp':
+            self.rsh = max(0, self.rsh-dt/.7)
+        nx = ny = 0
+        gp = self.pad() if self.mode == 'joystick' else None
+        gs = self.pad_state(gp) if gp else None
+        if self.mode == 'mouse':
+            nx, ny = (self.mx-CX)/(VW/2), (self.my-CY)/450
+            if self.mx > VW:
+                nx = ny = 0
+            nx = 0 if abs(nx) < .06 else nx
+            ny = 0 if abs(ny) < .06 else ny
+        elif self.mode == 'keyboard':
+            nx = (1 if self.KD.get('right') else 0)-(1 if self.KD.get('left') else 0)
+            ny = (1 if self.KD.get('down') else 0)-(1 if self.KD.get('up') else 0)
+        elif self.mode == 'touch':
+            nx, ny = self.TN
+        elif gs:
+            nx, ny = self.dz(gs[0][0]), self.dz(gs[0][1])*(-1 if self.revY else 1)
+        if self.st == 'warp':
+            self.wt -= dt
+            e_ = 8-self.wt
+            self.rsh = e_/2.5 if e_ < 2.5 else (1 if e_ < 5.5 else max(0, (8-e_)/2.5))
+            cam.p = ad(cam.p, cam.f, 14000*max(.1, self.rsh)*dt)
+            if self.wt <= 0:
+                self.ps = self.wd
+                self.st = 'play'
+                self.EN, self.LS, self.EM, self.PT = [], [], [], []
+                self.wpN += 1
+                if self.wpN % 2 == 0:
+                    self.mvN += 1
+                    self.move_fleets(self.mvN > 2)
+                if not any(any(r) for r in self.SB):
+                    self.st = 'over'
+                    self.overMsg = 'ALL STARBASES DESTROYED'
+                    return
+                fl = self.FL[self.ps[1]][self.ps[0]]
+                if fl:
+                    self.spawn(fl)
+                self.BASE = None
+                if self.SB[self.ps[1]][self.ps[0]]:
+                    self.mk_base()
+            return
+        turn(cam, nx*1.5*dt, -ny*1.3*dt, 0)
+        sp = self.th*100 if self.fuel > 0 else 0
+        cam.p = ad(cam.p, cam.f, sp*dt)
+        self.fuel = max(0, self.fuel-self.th*.01*dt)
+        self.energy = min(100, self.energy+7*dt)
+        self.cool -= dt
+        if gs:
+            u, d = gs[2], gs[3]
+            if u and not self.jU:
+                self.th = min(10, self.th+1)
+            if d and not self.jD:
+                self.th = max(0, self.th-1)
+            self.jU, self.jD = u, d
+        firing = ((self.mode == 'mouse' and self.mdown and self.mx < VW) or self.KD.get('space')
+                  or (self.mode == 'touch' and self.auto_aim()) or (gs and gs[1]))
+        if firing and self.cool <= 0 and self.energy >= 1 and not self.BASE:
+            self.shoot()
+        for l in self.LS:
+            a = l.p
+            b = ad(a, l.v, dt)
+            ab = sub(b, a)
+            l.l -= dt
+            for e in self.EN:
+                t = cl(dot(sub(e.p, a), ab)/dot(ab, ab), 0, 1)
+                c = ad(a, ab, t)
+                if vlen(sub(c, e.p)) < TY[e.t].m.r:
+                    l.l = 0
+                    e.hp -= 1
+                    self.hit_fx(c)
+                    self.audio.play_crack()
+                    M = TY[e.t].m
+                    self.PT.append(Obj(k='c', p=c, v=ad(rv(rnd(60, 180)), e.f, -80), l=rnd(.6, 1), L=1, rot=rnd(0, 6),
+                                       sz=rnd(3, 7), c=tuple(int(k) for k in M.cols[random.randrange(len(M.cols))])))
+                    if e.hp <= 0:
+                        e.dead = True
+                        self.score += TY[e.t].pts
+                        M = TY[e.t].m
+                        self.boom(e.p, 1.3, [tuple(int(k) for k in M.cols[i]) for i in range(3)]+[(230, 120, 40)])
+                        self.audio.play('boom', min(1, 2500/vlen(sub(e.p, cam.p))+.15))
+                    break
+            l.p = b
+        self.LS = [l for l in self.LS if l.l > 0]
+        self.EN = [e for e in self.EN if not e.dead]
+        for e in self.EN:
+            self.upd_enemy(e, dt)
+            T = TY[e.t]
+            df = 1-e.hp/T.hp
+            if df > 0:  # damaged ships shed debris, embers and sparks
+                rt = (3+12*df)*dt
+                if random.random() < rt*.6:
+                    fc = tuple(int(k) for k in T.m.cols[random.randrange(len(T.m.cols))])
+                    self.PT.append(Obj(k='c', p=ad(e.p, rv(T.m.s*1.2)), v=ad(rv(30+40*df), e.f, -40), l=rnd(.5, .9), L=.9,
+                                       rot=rnd(0, 6), sz=rnd(3, 6), c=fc))
+                if random.random() < rt*.6:
+                    self.PT.append(Obj(k='g', p=ad(e.p, rv(T.m.s)), v=ad(rv(15), e.f, -30), l=rnd(.2, .4), L=.4,
+                                       s=rnd(8, 16)*(.6+df), c=(255, 150, 40) if random.random() < .5 else (255, 90, 30)))
+                if df > .5 and random.random() < rt*.3:
+                    self.PT.append(Obj(k='s', p=ad(e.p, rv(T.m.s*.6)), v=rv(200), l=rnd(.1, .25), L=.25))
+        for m in self.EM:
+            m.p = ad(m.p, m.v, dt)
+            m.l -= dt
+            if vlen(sub(m.p, cam.p)) < 55:
+                m.l = 0
+                self.dmg += m.dm
+                self.flash = self.shake = 1
+                self.audio.play('boom', .5)
+                for _ in range(14):
+                    self.PT.append(Obj(k='s', p=ad(cam.p, cam.f, 60), v=rv(400), l=.5, L=.5))
+        self.EM = [m for m in self.EM if m.l > 0]
+        self.step_particles(dt, True)
+        self.flash = max(0, self.flash-dt*1.6)
+        B = self.BASE
+        if B:
+            B.ang += .5*dt
+            bd = vlen(sub(B.p, cam.p))
+            if bd < 100 and not B.inn:
+                B.inn = True
+                self.fuel, self.dmg = 100.0, 0.0
+                self.msg, self.msgT = 'Fuel tanks are full. Damage has been repaired.', 4
+                self.audio.play('dock')
+            elif bd > 160:
+                B.inn = False
+        self.msgT -= dt
+        t = now()
+        if self.dmg > 50:
+            if not self.dmgAl or t > self.nD:
+                say('Damage level critical!')
+                self.nD = t+9
+            self.dmgAl = True
+        else:
+            self.dmgAl = False
+        if self.fuel <= 25:
+            if not self.fuelAl or t > self.nF:
+                say('Fuel status critical!')
+                self.nF = t+9
+            self.fuelAl = True
+        else:
+            self.fuelAl = False
+        self.shake = max(0, self.shake-dt*1.8)
+        best, self.tgt = -1, None
+        for e in self.EN:
+            d = sub(e.p, cam.p)
+            z = dot(d, cam.f)
+            if z > 0:
+                c = z/vlen(d)
+                if c > best:
+                    best, self.tgt = c, e
+        if self.dmg >= 100:
+            self.st = 'over'
+            self.boom(cam.p, 2)
+        elif not self.EN and self.FL[self.ps[1]][self.ps[0]]:
+            self.FL[self.ps[1]][self.ps[0]] = None
+            self.score += 250
+            self.check_bases(self.mvN > 2)
+            if not any(any(r) for r in self.SB):
+                self.st = 'over'
+                self.overMsg = 'ALL STARBASES DESTROYED'
+                return
+            if all(not c for r in self.FL for c in r) and not self.OF:
+                self.st = 'win'
+                self.audio.play_music('coda')
+
+    def step_particles(self, dt, full):
+        PT = self.PT
+        for p in PT:  # newly appended trail glows are processed too, as in the original
+            p.l -= dt
+            p.p = ad(p.p, p.v, dt)
+            if not full:
+                continue
+            if p.k == 's':
+                p.v = mul(p.v, 1-1.2*dt)
+            elif p.k == 'c':
+                p.v = mul(p.v, 1-.3*dt)
+                if random.random() < dt*20:
+                    PT.append(Obj(k='g', p=p.p, v=(0, 0, 0), l=.5, L=.5, s=9, c=(255, 140, 40)))
+        self.PT = [p for p in PT if p.l > 0]
+
+    # ------------------------------------------------ rendering
+    def pr(self, w):
+        c = self.cam
+        d = (w[0]-c.p[0], w[1]-c.p[1], w[2]-c.p[2])
+        z = dot(d, c.f)
+        zz = z if abs(z) > 1e-9 else 1e-9
+        return (CX+dot(d, c.r)/zz*F, CY-dot(d, c.u)/zz*F, z)
+
+    def draw_ship(self, surf, e):
+        M = SBM if getattr(e, 'b', False) else TY[e.t].m
+        V = M.V
+        if getattr(e, 'b', False):
+            ca, sa = math.cos(e.ang), math.sin(e.ang)
+            V = np.column_stack([V[:, 0]*ca-V[:, 1]*sa, V[:, 0]*sa+V[:, 1]*ca, V[:, 2]])
+        W = V@np.array([e.r, e.u, e.f])+np.array(e.p)
+        c = self.cam
+        d = W-np.array(c.p)
+        z = d@np.array(c.f)
+        zs = np.where(np.abs(z) > 1e-9, z, 1e-9)
+        PX = (CX+(d@np.array(c.r))/zs*F).clip(-30000, 30000)
+        PY = (CY-(d@np.array(c.u))/zs*F).clip(-30000, 30000)
+        fz = z[M.idx]
+        ok = np.where(M.mask, fz, np.inf).min(1) >= 2
+        if not ok.any():
+            return
+        zm = np.where(M.mask, fz, 0).sum(1)/M.cnt
+        a, b, cc = W[M.idx[:, 0]], W[M.idx[:, 1]], W[M.idx[:, 2]]
+        n = np.cross(b-a, cc-a)
+        n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
+        sh = .5+.6*np.abs(n@LT)
+        col = np.minimum(255, M.cols*sh[:, None]).astype(int)
+        PXl, PYl = PX.tolist(), PY.tolist()
+        faces = M.faces
+        for k in np.nonzero(ok)[0][np.argsort(-zm[ok])].tolist():
+            pts = [(PXl[i], PYl[i]) for i in faces[k]]
+            cc_ = col[k]
+            fc = (int(cc_[0]), int(cc_[1]), int(cc_[2]))
+            pygame.draw.polygon(surf, fc, pts)
+            pygame.draw.polygon(surf, (fc[0]*45//100, fc[1]*45//100, fc[2]*45//100), pts, 1)
+
+    def draw_nebula(self, v, tex, x, y, size):
+        if size < 2:
+            return
+        dr = pygame.Rect(math.floor(x), math.floor(y), math.ceil(size), math.ceil(size))
+        vis = dr.clip(v.get_rect())
+        if vis.w <= 0 or vis.h <= 0:
+            return
+        T = tex.get_width()
+        k = T/size
+        sx0, sy0 = (vis.x-x)*k, (vis.y-y)*k
+        src = pygame.Rect(int(sx0), int(sy0), max(1, math.ceil(sx0+vis.w*k)-int(sx0)), max(1, math.ceil(sy0+vis.h*k)-int(sy0))).clip(tex.get_rect())
+        if src.w <= 0 or src.h <= 0:
+            return
+        # scale the covering source region, then offset for the fractional start
+        ow, oh = max(1, round(src.w/k)), max(1, round(src.h/k))
+        piece = pygame.transform.smoothscale(tex.subsurface(src), (ow, oh))
+        if self.RS is not None:
+            piece.fill(self.RS[2], special_flags=pygame.BLEND_RGB_MULT)
+        v.blit(piece, (round(x+src.x/k), round(y+src.y/k)), special_flags=pygame.BLEND_RGB_ADD)
+
+    def scene(self):
+        v, cam, st = self.view, self.cam, self.st
+        self.red_shift_setup()
+        v.fill(self.tc(BGC))
+        for b in self.BG:
+            x, y, z = dot(b.d, cam.r), dot(b.d, cam.u), dot(b.d, cam.f)
+            if z < .15:
+                continue
+            sx, sy, R = CX+x/z*F, CY-y/z*F, b.r*F/z
+            self.draw_nebula(v, b.t, sx-R, sy-R, 2*R)
+        vel = 14000*max(.1, self.rsh) if st == 'warp' else self.th*100*(1 if self.fuel > 0 else 0)
+        P = np.array(cam.p)
+        d = np.mod(self.stars-P, SSZ)-SSZ/2
+        cf, crr, cu = np.array(cam.f), np.array(cam.r), np.array(cam.u)
+        z = d@cf
+        dr_, du_ = d@crr, d@cu
+        zs = np.where(z > 1, z, 1)
+        x = CX+dr_/zs*F
+        y = CY-du_/zs*F
+        m = (z >= 30) & (x >= 0) & (x <= VW) & (y >= 0) & (y <= LH)
+        br = np.clip(1.2-np.linalg.norm(d, axis=1)/3500, .2, 1)
+        z2 = z+vel*.05
+        z2s = np.where(z2 > 1, z2, 1)
+        x2, y2 = CX+dr_/z2s*F, CY-du_/z2s*F
+        streak = vel > 0
+        for i in np.nonzero(m)[0].tolist():
+            bb = br[i]
+            c = (int(210*bb), int(225*bb), int(255*bb))
+            if self.RS is not None:
+                c = self.tc(c)
+            w = 2 if bb > .5 else 1
+            if streak and z2[i] > 30:
+                pygame.draw.line(v, c, (x[i], y[i]), (x2[i], y2[i]), w)
+            else:
+                v.fill(c, (int(x[i]), int(y[i]), w, w))
+        sh = sorted(((dot(sub(e.p, cam.p), cam.f), e) for e in self.EN), key=lambda a: -a[0])
+        if self.BASE and dot(sub(self.BASE.p, cam.p), cam.f) > 20:
+            self.draw_ship(v, self.BASE)
+        for zz, e in sh:
+            if zz > 20:
+                self.draw_ship(v, e)
+        if self.BASE:
+            Pb = self.pr(self.BASE.p)
+            if Pb[2] > 20:
+                circle(v, (255, 211, 74), Pb, max(28, 130/Pb[2]*F), 2)
+        A = self.addl
+        if self.LS or self.EM:
+            A.fill((0, 0, 0))
+            for l in self.LS:
+                a, b = self.pr(l.p), self.pr(ad(l.p, l.v, -.045))
+                if a[2] < 3 or b[2] < 3:
+                    continue
+                pygame.draw.line(A, (33, 140, 55), ipt(a), ipt(b), 7)
+                pygame.draw.line(A, (249, 255, 255), ipt(a), ipt(b), 2)
+            for mm in self.EM:
+                Pm = self.pr(mm.p)
+                if Pm[2] < 3:
+                    continue
+                r = max(2.5, 14/Pm[2]*F)
+                Q = self.pr(ad(mm.p, mm.v, -.06))
+                if Q[2] > 3:
+                    pygame.draw.line(A, (153, 48, 24), ipt(Pm), ipt(Q), max(1, int(r)))
+                circle(A, (255, 208, 160), Pm, r*.7)
+            v.blit(A, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        for p in self.PT:
+            if p.k != 'c':
+                continue
+            Pp = self.pr(p.p)
+            if Pp[2] < 5:
+                continue
+            r = min(2000, max(2, p.sz/Pp[2]*F))
+            a = p.rot+p.l*6
+            pts = []
+            for i in range(3):
+                t = a+i*2.1+(.5 if i == 1 else 0)
+                pts.append((Pp[0]+math.cos(t)*r, Pp[1]+math.sin(t)*r))
+            pygame.draw.polygon(v, p.c, pts)
+            pygame.draw.polygon(v, (0, 0, 0), pts, 1)
+        sparks = False
+        for p in self.PT:
+            if p.k == 'g':
+                Pp = self.pr(p.p)
+                if Pp[2] < 5:
+                    continue
+                q = p.l/p.L
+                glow(v, Pp[0], Pp[1], max(1.5, p.s*(1.7-q)/Pp[2]*F), p.c, q)
+            elif p.k == 's':
+                sparks = True
+        if sparks:
+            A.fill((0, 0, 0))
+            for p in self.PT:
+                if p.k != 's':
+                    continue
+                Pp = self.pr(p.p)
+                if Pp[2] < 5:
+                    continue
+                Q = self.pr(ad(p.p, p.v, -.07))
+                if Q[2] < 5:
+                    continue
+                q = max(0, p.l/p.L)
+                pygame.draw.line(A, (int(255*q), int((180+q*60)*q), int(90*q)), ipt(Pp), ipt(Q), 2)
+            v.blit(A, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        if st in ('play', 'warp'):
+            gc = self.tc((74, 206, 115))
+            for a, b in ((-30, -12), (12, 30)):
+                pygame.draw.line(v, gc, (CX+a, CY), (CX+b, CY), 2)
+                pygame.draw.line(v, gc, (CX, CY+a), (CX, CY+b), 2)
+            pygame.draw.circle(v, gc, (CX, CY), 7, 2)
+        if self.tgt and st == 'play':
+            Pt = self.pr(self.tgt.p)
+            R = min(5000, max(26, TY[self.tgt.t].m.r*1.3/Pt[2]*F))
+            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                pygame.draw.lines(v, (255, 74, 74), False, [ipt((Pt[0]+sx*R, Pt[1]+sy*R*.6)), ipt((Pt[0]+sx*R, Pt[1]+sy*R)),
+                                                           ipt((Pt[0]+sx*R*.6, Pt[1]+sy*R))], 2)
+        if self.mode == 'mouse' and self.mx < VW and st == 'play':
+            pygame.draw.circle(v, (64, 112, 132), (int(self.mx), int(self.my)), 12, 1)
+        if self.flash > 0:
+            shade(v, (0, 0, VW, LH), (255, 30, 20), self.flash*.35)
+
+    def red_shift_setup(self):
+        """The warp red-shift (canvas multiply + color + lighter composites) is a linear
+        colour transform M*rgb+c. Only background, stars, nebulae and the crosshair are on
+        screen during a warp, so it is applied to their colours as they are drawn."""
+        if self.rsh <= 0:
+            self.RS = None
+            return
+        a = min(1, self.rsh)
+        m = np.array([1-a+a*k/255 for k in (255, 42, 16)])
+        tint = np.array([255, 42, 16])/(.3*255+.59*42+.11*16)
+        b = a*.85
+        M = (1-b)*np.diag(m)+b*np.outer(tint, np.array([.3, .59, .11])*m)
+        c = np.array([255, 32, 0])*self.rsh*.16
+        self.RS = (M, c, tuple(int(255*min(1, r)) for r in M.sum(1)))
+
+    def tc(self, rgb):
+        if self.RS is None:
+            return rgb
+        M, c, _ = self.RS
+        o = M@np.array(rgb, float)+c
+        return tuple(int(min(255, max(0, k))) for k in o)
+
+    # ------------------------------------------------ cockpit / panel statics
+    def build_static(self):
+        ck = pygame.Surface((VW, LH), pygame.SRCALPHA)
+        ck.fill((0, 0, 0, 0))
+        X, Y = np.meshgrid(np.arange(VW)+.5, np.arange(LH)+.5, indexing='ij')
+        t = np.clip((np.hypot(X-CX, Y-CY)-300)/460, 0, 1)
+        pygame.surfarray.pixels_alpha(ck)[...] = (t*.4*255).astype(np.uint8)
+        for sd in (0, 1):
+            Xf = (lambda q: VW-q) if sd else (lambda q: q)
+            P = [(Xf(p[0]), p[1]) for p in ((300, 0), (348, 0), (64.5, 900), (12, 900))]
+            xs = [p[0] for p in P]
+            bx0 = int(min(xs))-2
+            bbox = (bx0, 0, int(max(xs))+3-bx0, LH)
+            grad_shape(ck, bbox, (Xf(174), 393), (Xf(218), 407),
+                       [(0, '#10131b'), (.35, '#3b4252'), (.5, '#5b6478'), (1, '#12151d')],
+                       lambda m, ox, oy, P=P: pygame.draw.polygon(m, (255, 255, 255, 255), [(p[0]+ox, p[1]+oy) for p in P]))
+            pygame.draw.polygon(ck, (5, 7, 10), P, 3)
+            for k in range(1, 10):
+                u = k/10
+                pygame.draw.circle(ck, (138, 147, 168), (round(Xf(324-u*254)), round(u*800)), 3)
+        D = [(0, 826), (220, 792), (400, 776), (780, 776), (960, 792), (1180, 826), (1180, 900), (0, 900)]
+        grad_shape(ck, (0, 770, VW, 130), (0, 776), (0, 900), [(0, '#272c39'), (1, '#0b0d13')],
+                   lambda m, ox, oy: pygame.draw.polygon(m, (255, 255, 255, 255), [(p[0]+ox, p[1]+oy) for p in D]))
+        pygame.draw.lines(ck, (89, 98, 122), False, D[:6], 2)
+        cc = [(400, 776), (780, 776), (850, 900), (330, 900)]
+        pygame.draw.polygon(ck, (22, 26, 36), cc)
+        pygame.draw.polygon(ck, (61, 69, 88), cc, 2)
+        ck.fill((4, 18, 12), (470, 810, 240, 44))
+        pygame.draw.rect(ck, (47, 138, 106), (470, 810, 240, 44), 1)
+        for cx, cy, lb in ((118, 856, 'SPD'), (215, 860, 'ENG'), (VW-215, 860, 'FUEL'), (VW-118, 856, 'DMG')):
+            r = 34
+            pygame.draw.circle(ck, (5, 7, 10), (cx, cy), r+6)
+            grad_shape(ck, (cx-r-6, cy-r-6, 2*r+12, 2*r+12), (cx, cy-r), (cx, cy+r), [(0, '#8a91a0'), (1, '#2a2e38')],
+                       lambda m, ox, oy, cx=cx, cy=cy: pygame.draw.circle(m, (255, 255, 255, 255), (cx+ox, cy+oy), r+5, 4))
+            pygame.draw.circle(ck, (8, 20, 15), (cx, cy), r)
+            for i in range(11):
+                a = (135+27*i)*math.pi/180
+                c, s = math.cos(a), math.sin(a)
+                red = (i >= 8 and lb == 'DMG') or (i <= 2 and lb == 'FUEL')
+                pygame.draw.line(ck, (255, 90, 90) if red else (127, 232, 255), (cx+c*r*.76, cy+s*r*.76), (cx+c*r*.92, cy+s*r*.92), 1 if i % 5 else 2)
+            tx(ck, lb, cx, cy+r*.62, '#6fb6a0', 10, 'center')
+        for i in range(4):
+            for r in range(2):
+                self.tog(ck, 285+i*25, 836+r*32, (i*7+r*5+3) % 3 != 0)
+                self.tog(ck, VW-285-i*25, 836+r*32, (i*5+r*3+1) % 3 != 1)
+        self.cockpit_s = ck
+        self.radar_bg = self.make_radar(50)
+        self.led_glow = {}
+
+    @staticmethod
+    def tog(s, x, y, on):
+        s.fill((6, 8, 11), (x-7, y-3, 14, 22))
+        s.fill((58, 64, 78), (x-5, y-1, 10, 18))
+        ey = y-4 if on else y+16
+        pygame.draw.line(s, (207, 213, 226), (x, y+8), (x, ey), 4)
+        pygame.draw.circle(s, (232, 238, 248) if on else (138, 145, 160), (x, ey), 4)
+
+    @staticmethod
+    def make_radar(r):
+        n = 2*r+4
+        s = pygame.Surface((n, n), pygame.SRCALPHA)
+        X, Y = np.meshgrid(np.arange(n)-n/2+.5, np.arange(n)-n/2+.5, indexing='ij')
+        t = np.clip((np.hypot(X+r*.3, Y+r*.3)-r*.1)/(r*1.2), 0, 1)[..., None]
+        rgb = np.array([22, 52, 44])*(1-t)+np.array([4, 16, 13])*t
+        pygame.surfarray.pixels3d(s)[...] = rgb.astype(np.uint8)
+        pa = pygame.surfarray.pixels_alpha(s)
+        pa[...] = np.where(np.hypot(X, Y) <= r, 255, 0).astype(np.uint8)
+        del pa
+        c = n//2
+        pygame.draw.circle(s, (47, 138, 106), (c, c), r, 2)
+        lc = (30, 90, 70)
+        pygame.draw.circle(s, lc, (c, c), r//2, 1)
+        pygame.draw.line(s, lc, (c-r+2, c), (c+r-2, c))
+        pygame.draw.line(s, lc, (c, c-r+2), (c, c+r-2))
+        return s
+
+    def dial_needle(self, s, cx, cy, f, warn):
+        r = 34
+        a = (135+270*cl(f, 0, 1))*math.pi/180
+        pygame.draw.line(s, (255, 90, 90) if warn else (255, 179, 71), (cx, cy), (cx+math.cos(a)*r*.82, cy+math.sin(a)*r*.82), 3)
+        pygame.draw.circle(s, (204, 204, 221), (cx, cy), 4)
+
+    def led(self, s, x, y, c, on):
+        rgb = hexc(c)
+        pygame.draw.circle(s, rgb if on else (28, 31, 38), (x, y), 5)
+        pygame.draw.circle(s, (5, 7, 10), (x, y), 6, 1)
+        if on:
+            g = self.led_glow.get(c)
+            if g is None:
+                g = pygame.Surface((28, 28))
+                g.fill((0, 0, 0))
+                pygame.draw.circle(g, tuple(int(k*.3) for k in rgb), (14, 14), 13)
+                self.led_glow[c] = g
+            s.blit(g, (x-14, y-14), special_flags=pygame.BLEND_RGB_ADD)
+
+    def cockpit(self):
+        s = self.screen
+        t = now()
+        bk = lambda p, ph: math.sin(t*p+ph) > 0
+        s.blit(self.cockpit_s, (0, 0))
+        tx(s, self.mode.upper()+' CONTROL', 590, 828, '#5dff7a', 12, 'center')
+        tx(s, 'SPD '+str(self.th)+'   SYS NOMINAL', 590, 846, '#5dff7a', 12, 'center')
+        self.dial_needle(s, 118, 856, self.th/10, False)
+        self.dial_needle(s, 215, 860, self.energy/100, self.energy < 20)
+        self.dial_needle(s, VW-215, 860, self.fuel/100, self.fuel <= 25)
+        self.dial_needle(s, VW-118, 856, self.dmg/100, self.dmg > 50)
+        L = [('#ff3a3a', self.dmg > 50 and bk(8, 0)), ('#ffb02e', self.fuel <= 25 and bk(5, 1)), ('#3aff6a', True),
+             ('#3ad0ff', bk(1.2, 0)), ('#ff5a3a', bool(self.tgt) and self.st == 'play'), ('#ffe23a', bool(self.BASE) and bk(3, 2)),
+             ('#7aff3a', self.cool > 0 and self.st == 'play'), ('#5a7aff', bk(2.3, 4))]
+        for i, (c, on) in enumerate(L):
+            self.led(s, 440+i*43, 796, c, on)
+        for i, c in enumerate(('#ff4a4a', '#ffb02e', '#3aff6a', '#3ad0ff', '#c05aff')):
+            on = bk(1+i*.45, i*1.7)
+            s.fill(hexc(c) if on else (32, 36, 46), (456+i*52, 872, 28, 16))
+            pygame.draw.rect(s, (5, 7, 10), (456+i*52, 872, 28, 16), 1)
+        self.radar(95, 95, 50, True, 'FRONT')
+        self.radar(VW-95, 95, 50, False, 'REAR')
+
+    def credits(self):
+        s = self.screen
+        f = font(12)
+        y = 792
+        for p in ('This game was inspired by the classic Atari 8-bit game Star Raiders from 1979.',
+                  'Programmed by David W. Irish, using Claude AI. Take a bow, Claude, you’re AWESOME!',
+                  'Email: priscus.forem@gmail.com'):
+            co = '#7fe8ff' if p.startswith('Email') else '#9ab'
+            ln = ''
+            for w in p.split(' '):
+                t = ln+' '+w if ln else w
+                if f.size(t)[0] > 368 and ln:
+                    tx(s, ln, 1390, y, co, 12, 'center')
+                    y += 15
+                    ln = w
+                else:
+                    ln = t
+            tx(s, ln, 1390, y, co, 12, 'center')
+            y += 20
+
+    def radar(self, cx, cy, r, front, lb):
+        s, cam = self.screen, self.cam
+        s.blit(self.radar_bg, (cx-r-2, cy-r-2))
+
+        def place(d):
+            x = dot(d, cam.r)/4500*r*(1 if front else -1)
+            y = -dot(d, cam.u)/4500*r
+            m = math.hypot(x, y)
+            if m > r*.94:
+                x, y = x*r*.94/m, y*r*.94/m
+            return cx+x, cy+y
+        for e in self.EN:
+            d = sub(e.p, cam.p)
+            if (dot(d, cam.f) >= 0) != front:
+                continue
+            x, y = place(d)
+            circle(s, hexc(('#ffa04a', '#ff4a4a', '#ffe14a')[e.t]), (x, y), 4.5 if e is self.tgt else 3.5)
+            if e is self.tgt:
+                circle(s, (255, 255, 255), (x, y), 7, 1)
+        if self.BASE:
+            d = sub(self.BASE.p, cam.p)
+            if (dot(d, cam.f) >= 0) == front:
+                circle(s, (255, 211, 74), place(d), 5, 2)
+        tx(s, lb, cx, cy+r+20, '#9ab', 14, 'center')
+
+    def panel(self):
+        s, st = self.screen, self.st
+        s.fill((13, 16, 24), (VW, 0, LW-VW, LH))
+        s.fill((42, 51, 80), (VW, 0, 4, LH))
+        tx(s, 'SECTOR MAP', 1206, 30, '#9ab', 16)
+        hx_, hy_ = math.floor((self.mx-1206)/46), math.floor((self.my-40)/46)
+        for y in range(8):
+            for x in range(8):
+                X, Y = 1206+x*46, 40+y*46
+                f = self.FL[y][x] if self.FL else None
+                s.fill((29, 42, 68) if (x == hx_ and y == hy_) else (10, 13, 22), (X, Y, 45, 45))
+                pygame.draw.rect(s, (38, 48, 74), (X, Y, 46, 46), 1)
+                if f:
+                    pygame.draw.polygon(s, (255, 74, 74), [(X+22, Y+8), (X+36, Y+22), (X+22, Y+36), (X+8, Y+22)])
+                    tx(s, len(f), X+22, Y+28, '#000', 16, 'center')
+                if self.SB and self.SB[y][x]:
+                    pygame.draw.circle(s, (255, 211, 74), (X+22, Y+22), 10)
+                if x == self.ps[0] and y == self.ps[1]:
+                    pygame.draw.rect(s, (93, 255, 122), (X+5, Y+5, 35, 35), 3)
+        if 0 <= hx_ < 8 and 0 <= hy_ < 8 and (hx_ != self.ps[0] or hy_ != self.ps[1]):
+            c = self.wc(hx_, hy_)
+            low = self.fuel < c
+            tx(s, 'WARP COST '+str(c)+'% FUEL'+(' - LOW' if low else ''), 1574, 30, '#ff5a5a' if low else '#ffd34a', 13, 'right')
+        else:
+            tx(s, 'CLICK A SECTOR TO WARP', 1574, 30, '#6a7a9a', 13, 'right')
+        bx, by = 1206, 416
+        s.fill((58, 106, 58) if self.paused else (26, 34, 56), (bx, by, 246, 32))
+        pygame.draw.rect(s, (90, 106, 160), (bx, by, 246, 32), 1)
+        tx(s, 'RESUME' if self.paused else 'PAUSE', 1329, by+23, '#fff', 20, 'center')
+        s.fill((90, 26, 26), (1462, by, 112, 32))
+        pygame.draw.rect(s, (192, 80, 80), (1462, by, 112, 32), 1)
+        tx(s, 'EXIT GAME', 1518, by+22, '#fff', 15, 'center')
+        for b in BTN:
+            isrev = b.k == 'rev'
+            on = self.revY if isrev else self.mode == b.k
+            s.fill(((122, 90, 26) if isrev else (42, 106, 74)) if on else (26, 34, 56), (b.x, 456, b.w, 26))
+            pygame.draw.rect(s, ((255, 179, 71) if isrev else (93, 255, 122)) if on else (90, 106, 160), (b.x, 456, b.w, 26), 1)
+            tx(s, b.l, b.x+b.w/2, 473, '#fff' if on else '#9ab', 11, 'center')
+        hn = {'mouse': ('Mouse to steer, click to fire,', 'W/S speed, Space also fires'),
+              'keyboard': ('Arrow keys to steer, W-faster,', 'S-slower, Space to fire lasers'),
+              'touch': ('One finger steers; auto-fire at targets.', 'Use the + / - buttons for speed'),
+              'joystick': ('Stick to steer, button 1 fires,' if self.pad() else 'No joystick found - plug one in',
+                           'Y-axis reversed. W/S or D-pad speed' if self.revY else 'W/S or D-pad speed, Space fires')}[self.mode]
+        tx(s, hn[0], 1390, 500, '#9ab', 12, 'center')
+        tx(s, hn[1], 1390, 514, '#9ab', 12, 'center')
+        for lb, v, y, c in (('ENERGY', self.energy, 650, (58, 208, 106)), ('FUEL', self.fuel, 676, (224, 176, 48)), ('DAMAGE', self.dmg, 702, (224, 64, 64))):
+            tx(s, lb, 1206, y)
+            pygame.draw.rect(s, (58, 70, 102), (1330, y-16, 245, 19), 1)
+            w = int(240*cl(v, 0, 100)/100)
+            if w > 0:
+                s.fill(c, (1332, y-14, w, 14))
+        left = sum(len(f) for r in self.FL for f in r if f) if self.FL else 0
+        tx(s, 'SPEED  '+str(self.th)+' / 10', 1206, 730, '#7fe8ff', 16)
+        tx(s, 'SCORE  '+str(self.score).zfill(6), 1574, 730, '#7fe8ff', 16, 'right')
+        tx(s, 'SECTOR '+str(self.ps[0]+1)+','+str(self.ps[1]+1), 1206, 750, '#7fe8ff', 16)
+        tx(s, 'ENEMIES  '+str(left)+('+' if self.OF else ''), 1574, 750, '#7fe8ff', 16, 'right')
+        s.fill((42, 51, 80), (1206, 760, 368, 2))
+        cam = self.cam
+        if self.tgt and st == 'play':
+            d = sub(self.tgt.p, cam.p)
+            T = TY[self.tgt.t]
+            tx(s, 'TARGET  '+T.n+'  ('+str(T.pts)+')', 1206, 780, '#ff7a7a', 16)
+            tx(s, 'DIST  '+str(round(vlen(d))), 1206, 800, '#ff7a7a', 16)
+            tx(s, 'X '+str(round(dot(d, cam.r)))+'  Y '+str(round(dot(d, cam.u)))+'  Z '+str(round(dot(d, cam.f))), 1206, 818, '#ff7a7a', 16)
+        else:
+            tx(s, 'NO TARGET', 1206, 780, '#5a6a8a')
+        if self.BASE and st in ('play', 'warp'):
+            tx(s, 'STARBASE  DIST '+str(round(vlen(sub(self.BASE.p, cam.p)))), 1206, 838, '#ffd34a', 16)
+        bl = math.floor(now()/.4) % 2 == 0
+        pl = st in ('play', 'warp')
+        if self.sbT > 0:
+            tx(s, 'Starbase Destroyed!', 1390, 858, '#ff3a3a', 20, 'center')
+        if pl and self.dmgAl and bl:
+            tx(s, 'Damage level critical!', 1390, 878, '#ff3a3a', 20, 'center')
+        if pl and self.fuelAl and bl:
+            tx(s, 'Fuel status critical!', 1390, 896, '#ff3a3a', 20, 'center')
+        if st in ('title', 'over', 'win') and self.sbT <= 0:
+            self.credits()
+
+    def overlay(self):
+        s, st = self.screen, self.st
+        T = lambda t, y, z, c='#fff': tx(s, t, CX, y, c, z, 'center')
+        if self.mode == 'touch' and st == 'play':
+            o = pygame.Surface((VW, LH), pygame.SRCALPHA)
+            o.fill((0, 0, 0, 0))
+            for y0, lab in ((360, '+'), (450, '−')):
+                o.fill((26, 34, 56), (1085, y0, 76, 80))
+                pygame.draw.rect(o, (127, 232, 255), (1085, y0, 76, 80), 2)
+                tx(o, lab, 1123, y0+56, '#fff', 44, 'center')
+            tx(o, 'SPD '+str(self.th), 1123, 350, '#7fe8ff', 14, 'center')
+            if self.tid is not None:
+                pygame.draw.circle(o, (127, 232, 255), ipt(self.tst), 55, 2)
+                pygame.draw.circle(o, (127, 232, 255), ipt((self.tst[0]+self.TN[0]*55, self.tst[1]+self.TN[1]*55)), 18)
+            o.set_alpha(140)
+            s.blit(o, (0, 0))
+        if self.BASE and st == 'play':
+            tx(s, 'LASERS OFFLINE - STARBASE SECTOR', CX, 60, '#ffd34a', 18, 'center')
+        if self.msgT > 0 and st == 'play':
+            shade(s, (100, 120, VW-200, 70), (0, 0, 0), .65)
+            pygame.draw.rect(s, (255, 211, 74), (100, 120, VW-200, 70), 1)
+            tx(s, self.msg, CX, 166, '#ffd34a', 28, 'center')
+        if st == 'title':
+            shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
+            T('RAIDERZ', 380, 110, '#5dff7a')
+            T('Revision D.7', 418, 24, '#7fe8ff')
+            T('Hunt down the enemy fleets.', 450, 26, '#9ab')
+            T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
+            T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
+            if self.audio.ok and 'valk' not in self.audio.music:
+                T('preparing sound…', 680, 14, '#5a6a8a')
+        elif self.paused:
+            shade(s, (0, 0, VW, LH), (0, 0, 0), .5)
+            T('PAUSED', CY, 60)
+        elif st == 'warp':
+            T('HYPERSPACE', CY+300, 30, '#7fe8ff')
+        elif st == 'over':
+            shade(s, (0, 0, VW, LH), (60, 0, 0), .6)
+            T(self.overMsg, 420, 44, '#ff4a4a'); T('SCORE '+str(self.score), 480, 28); T('CLICK TO CONTINUE', 560, 24, '#9ab')
+        elif st == 'win':
+            shade(s, (0, 0, VW, LH), (0, 40, 10), .6)
+            T('ALL FLEETS DESTROYED', 420, 50, '#5dff7a'); T('SCORE '+str(self.score), 480, 28); T('CLICK TO CONTINUE', 560, 24, '#9ab')
+
+    def render(self):
+        s = self.screen
+        s.fill((0, 0, 0))
+        self.scene()
+        if self.shake > 0:
+            s.fill(BGC, (0, 0, VW, LH))
+            s.set_clip((0, 0, VW, LH))
+            s.blit(self.view, (round(rnd(-1, 1)*self.shake*14), round(rnd(-1, 1)*self.shake*14)))
+            s.set_clip(None)
+        else:
+            s.blit(self.view, (0, 0))
+        self.cockpit()
+        self.panel()
+        self.overlay()
+
+    # ------------------------------------------------ frame + events
+    def frame(self, dt):
+        active = not self.paused and self.st in ('play', 'warp')
+        self.audio.ambient(active, 1 if self.st == 'warp' else (self.th if self.fuel > 0 else 0))
+        self.audio.siren(self.dmg > 50 and active)
+        self.audio.fuel_tone(self.fuel <= 25 and active)
+        if active:
+            self.update(dt)
+        elif self.st in ('title', 'over', 'win'):
+            self.step_particles(dt, False)
+        self.render()
+
+    def set_paused(self, p):
+        self.paused = p
+
+    def panel_click(self):
+        mx, my = self.mx, self.my
+        if 416 <= my <= 448:
+            if 1206 <= mx <= 1456:
+                self.set_paused(not self.paused)
+            elif 1462 <= mx <= 1574:
+                raise SystemExit
+            return
+        if 456 <= my <= 482:
+            for b in BTN:
+                if b.x <= mx <= b.x+b.w:
+                    if b.k == 'rev':
+                        self.revY = not self.revY
+                    else:
+                        self.mode = b.k
+                        self.mdown = False
+            return
+        x, y = math.floor((mx-1206)/46), math.floor((my-40)/46)
+        if 0 <= x < 8 and 0 <= y < 8 and not self.paused and self.st == 'play' and (x != self.ps[0] or y != self.ps[1]):
+            c = self.wc(x, y)
+            if self.fuel >= c:
+                self.fuel -= c
+                self.st, self.wt, self.wd = 'warp', 8.0, [x, y]
+                self.BASE, self.EN, self.EM, self.LS, self.tgt = None, [], [], [], None
+                self.audio.play('warp')
+            else:
+                self.msg, self.msgT = 'Not enough fuel to warp there ('+str(c)+'% needed).', 2.5
+
+    def on_title_panel(self, x, y):
+        return x >= VW and ((456 <= y <= 482) or (416 <= y <= 448 and x >= 1462))
+
+    def mouse_down(self):
+        mx, my = self.mx, self.my
+        if self.st == 'title':
+            if self.on_title_panel(mx, my):
+                self.panel_click()
+            else:
+                self.new_game()
+            return
+        if self.st in ('over', 'win'):
+            self.audio.stop_music()
+            self.st = 'title'
+            return
+        if mx >= VW:
+            self.panel_click()
+            return
+        if not self.paused and self.st == 'play' and self.mode == 'mouse':
+            self.mdown = True
+
+    def touch_down(self, fid, x, y):
+        self.mx, self.my = x, y
+        if self.st == 'title':
+            if x < VW:
+                self.mode = 'touch'
+            if self.on_title_panel(x, y):
+                self.panel_click()
+            else:
+                self.new_game()
+            return
+        if self.st in ('over', 'win'):
+            self.audio.stop_music()
+            self.st = 'title'
+            return
+        if x >= VW:
+            self.panel_click()
+            return
+        if self.mode != 'touch' or self.st != 'play' or self.paused:
+            return
+        if 1085 <= x <= 1161 and 360 <= y <= 440:
+            self.th = min(10, self.th+1)
+            return
+        if 1085 <= x <= 1161 and 450 <= y <= 530:
+            self.th = max(0, self.th-1)
+            return
+        if self.tid is None:
+            self.tid, self.tst = fid, [x, y]
+
+    def touch_move(self, fid, x, y):
+        if fid != self.tid:
+            return
+        f = lambda v: 0 if abs(v) < .08 else cl(v, -1, 1)
+        self.TN = [f((x-self.tst[0])/110), f((y-self.tst[1])/110)]
+
+    def touch_up(self, fid):
+        if fid == self.tid:
+            self.tid, self.TN = None, [0.0, 0.0]
+
+    def key_down(self, e):
+        k = e.key
+        names = {pygame.K_LEFT: 'left', pygame.K_RIGHT: 'right', pygame.K_UP: 'up', pygame.K_DOWN: 'down', pygame.K_SPACE: 'space'}
+        if k in names:
+            self.KD[names[k]] = True
+        if k == pygame.K_w:
+            self.th = min(10, self.th+1)
+        elif k == pygame.K_s:
+            self.th = max(0, self.th-1)
+        elif k == pygame.K_p:
+            self.set_paused(not self.paused)
+        elif k == pygame.K_SPACE:
+            if self.st == 'title':
+                self.new_game()
+            elif self.st in ('over', 'win'):
+                self.audio.stop_music()
+                self.st = 'title'
+
+    def key_up(self, e):
+        names = {pygame.K_LEFT: 'left', pygame.K_RIGHT: 'right', pygame.K_UP: 'up', pygame.K_DOWN: 'down', pygame.K_SPACE: 'space'}
+        if e.key in names:
+            self.KD[names[e.key]] = False
+
+
+def to_logical(fx, fy):
+    ww, wh = pygame.display.get_window_size()
+    k = min(ww/LW, wh/LH)
+    ox, oy = (ww-LW*k)/2, (wh-LH*k)/2
+    return (fx*ww-ox)/k, (fy*wh-oy)/k
+
+
+def main():
+    global FONT_PATH
+    fullscreen = '--fullscreen' in sys.argv
+    pygame.mixer.pre_init(SR, -16, 2, 1024)
+    pygame.init()
+    try:
+        if not pygame.mixer.get_init():
+            pygame.mixer.init(SR, -16, 2, 1024)
+    except pygame.error:
+        pass
+    for name in ('couriernew', 'liberationmono', 'dejavusansmono', 'freemono'):
+        FONT_PATH = pygame.font.match_font(name, bold=True)
+        if FONT_PATH:
+            break
+    flags = pygame.SCALED | pygame.RESIZABLE | (pygame.FULLSCREEN if fullscreen else 0)
+    try:
+        screen = pygame.display.set_mode((LW, LH), flags, vsync=1)
+    except pygame.error:
+        screen = pygame.display.set_mode((LW, LH), flags)
+    pygame.display.set_caption('Raiderz')
+    pygame.mouse.set_cursor(pygame.SYSTEM_CURSOR_CROSSHAIR)
+    audio = Audio()
+    game = Game(screen, audio)
+    pygame.joystick.init()
+    clock = pygame.time.Clock()
+    last = time.perf_counter()
+    try:
+        while True:
+            for e in pygame.event.get():
+                if e.type == pygame.QUIT:
+                    raise SystemExit
+                elif e.type == pygame.MOUSEMOTION and not getattr(e, 'touch', False):
+                    game.mx, game.my = e.pos
+                elif e.type == pygame.MOUSEBUTTONDOWN and e.button in (1, 2, 3) and not getattr(e, 'touch', False):
+                    game.mx, game.my = e.pos
+                    game.mouse_down()
+                elif e.type == pygame.MOUSEBUTTONUP and not getattr(e, 'touch', False):
+                    game.mdown = False
+                elif e.type == pygame.FINGERDOWN:
+                    game.touch_down(e.finger_id, *to_logical(e.x, e.y))
+                elif e.type == pygame.FINGERMOTION:
+                    game.touch_move(e.finger_id, *to_logical(e.x, e.y))
+                elif e.type == pygame.FINGERUP:
+                    game.touch_up(e.finger_id)
+                elif e.type == pygame.KEYDOWN:
+                    if e.key == pygame.K_F11:
+                        pygame.display.toggle_fullscreen()
+                    elif e.key == pygame.K_ESCAPE and screen.get_flags() & pygame.FULLSCREEN:
+                        pygame.display.toggle_fullscreen()
+                    else:
+                        game.key_down(e)
+                elif e.type == pygame.KEYUP:
+                    game.key_up(e)
+                elif e.type == pygame.WINDOWFOCUSLOST:
+                    game.KD.clear()
+                    game.mdown = False
+                elif e.type == pygame.JOYDEVICEADDED:
+                    j = pygame.joystick.Joystick(e.device_index)
+                    game.joys[j.get_instance_id()] = j
+                elif e.type == pygame.JOYDEVICEREMOVED:
+                    game.joys.pop(e.instance_id, None)
+            t = time.perf_counter()
+            dt = min(.05, t-last)
+            last = t
+            game.frame(dt)
+            pygame.display.flip()
+            clock.tick(120)
+    except SystemExit:
+        pass
+    finally:
+        speech_cancel()
+        pygame.quit()
+
+
+if __name__ == '__main__':
+    main()
