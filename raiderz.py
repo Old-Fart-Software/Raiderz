@@ -1278,11 +1278,14 @@ class Game:
         if self.LS or self.EM:
             A.fill((0, 0, 0))
             for l in self.LS:
-                a, b = self.pr(l.p), self.pr(ad(l.p, l.v, -.045))
+                a, b = self.pr(l.p), self.pr(ad(l.p, l.v, -.055))
                 if a[2] < 3 or b[2] < 3:
                     continue
-                pygame.draw.line(A, (33, 140, 55), ipt(a), ipt(b), 7)
-                pygame.draw.line(A, (249, 255, 255), ipt(a), ipt(b), 2)
+                # halo, glow, core: the canvas 'lighter' layers summed, with round caps
+                for col, w in (((18, 56, 26), 16), ((74, 255, 114), 10), ((255, 255, 255), 4)):
+                    pygame.draw.line(A, col, ipt(a), ipt(b), w)
+                    circle(A, col, a, w/2)
+                    circle(A, col, b, w/2)
             for mm in self.EM:
                 Pm = self.pr(mm.p)
                 if Pm[2] < 3:
