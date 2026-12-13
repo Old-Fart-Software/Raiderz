@@ -461,7 +461,7 @@ def render_sfx():
     w1 = filt(noise(int(d*SR)), 'lowpass', ramp3(120, 1000, 150, 2.5, 5.5, 8, d))*ramp3(.05, 1.2, .01, 2.5, 5.5, 8, d)
     w2 = osc('sawtooth', ramp3(28, 75, 30, 2.5, 5.5, 8, d))*ramp3(.02, .18, .01, 2.5, 5.5, 8, d)
     S['warp'] = np.tanh(w1+w2)
-    S['sbbeep'] = mix([(o, tn('triangle', f, f, dd, .26)) for o, f, dd in ((0, 196, .1), (.12, 196, .1), (.24, 196, .1), (.36, 155.6, .3))])
+    S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .26)) for o, f, dd in ((0, 196, .2), (.24, 196, .2), (.48, 196, .2), (.72, 155.6, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
     n = int(.47*SR)
     g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
