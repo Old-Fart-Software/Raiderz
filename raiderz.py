@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Raiderz - standalone Linux edition (Python + pygame).
+"""Raiderz - standalone desktop edition (Python + pygame).
 
 A port of Raiderz.html, the browser game by David W. Irish, using Claude AI.
 
-Requirements: Python 3.8+, pygame 2, numpy.
-Optional:     speech-dispatcher (spd-say) or espeak-ng for spoken alerts.
+Desktop setup: CPython 3.13; python -m pip install -r requirements.txt.
+Optional on Linux: speech-dispatcher (spd-say) or espeak-ng for spoken alerts.
 
-Run:  python3 raiderz.py            (add --fullscreen to start fullscreen)
+Run with the virtual environment's Python; see README.md for OS commands.
+Add --fullscreen to start fullscreen.
 Keys: F11 toggles fullscreen, Esc leaves fullscreen, P pauses.
 """
 import math

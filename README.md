@@ -1,10 +1,10 @@
-# Raiderz — HTML/JavaScript
+# Raiderz — web and Python desktop game
 
-The browser version of David W. Irish’s Raiderz game. **`Raiderz.html` is the canonical filename for all future updates.** Its current contents match the supplied `Raiderz_DONE4.html` exactly.
+David W. Irish’s Raiderz game, with a self-contained browser version and a standalone Python desktop port. The current game revision is **D.7**. **`Raiderz.html` is the canonical filename for browser updates.**
 
 The game is a self-contained HTML file with inline JavaScript and styling. Open `Raiderz.html` in a modern browser and click or tap the game to start and enable audio. The game panel offers mouse, keyboard, joystick, and touch controls. No build step or package installation is required.
 
-Original game credit: **David W. Irish, using Claude AI**. The original credits remain in the game. The native Swift iPhone app is maintained separately in [Raiderz-iOS](https://github.com/Old-Fart-Software/Raiderz-iOS).
+Original game credit: **David W. Irish, using Claude AI**. The original credits remain in the game. Native apps are maintained separately in [Raiderz-iOS](https://github.com/Old-Fart-Software/Raiderz-iOS) and [Raiderz-Android](https://github.com/Old-Fart-Software/Raiderz-Android). See [HOW_TO_PLAY.md](HOW_TO_PLAY.md) for the player's guide.
 
 ## Imported source history
 
@@ -14,20 +14,81 @@ The three supplied snapshots were imported as successive versions of the same `R
 | --- | --- | --- |
 | `Raiderz_PHONE.html` | Original phone version | [897ac45](https://github.com/Old-Fart-Software/Raiderz/commit/897ac45a31c49bd0eb5f44a4d9794081766b03ed) |
 | `Raiderz_Final2.html` | Final2 update | [1ce15f4](https://github.com/Old-Fart-Software/Raiderz/commit/1ce15f4076eb843edc9ec4811eecbb8a5c0db435) |
-| `Raiderz_DONE4.html` | Latest supplied version | [b489def](https://github.com/Old-Fart-Software/Raiderz/commit/b489def77add664e86fbb195dd046629aa9afd3c) |
+| `Raiderz_DONE4.html` | DONE4 snapshot | [b489def](https://github.com/Old-Fart-Software/Raiderz/commit/b489def77add664e86fbb195dd046629aa9afd3c) |
 
 DONE4 adds eight-second red-shift warps, off-chart enemy reinforcements, revised engine/warp audio, and music cleanup.
 
-## Linux desktop version (Python)
+## Python desktop version — Mac, Windows, and Linux
 
-`raiderz.py` is a standalone Python/pygame port of `Raiderz.html` (Revision D.7) for Linux. It has the same gameplay, ships, sector map, cockpit, synthesized sound effects and music, and spoken alerts.
+`raiderz.py` is a standalone Python/Pygame port of `Raiderz.html` (Revision D.7). Graphics and audio are generated locally; the Python version does not need a browser, a web server, or the HTML file at runtime.
 
-Requirements: Python 3.8+, `pygame` 2 and `numpy` (on Ubuntu/Debian: `sudo apt install python3-pygame python3-numpy`). Spoken alerts use `spd-say` (speech-dispatcher) or `espeak-ng` if either is installed.
+The Mac/Windows setup uses **standard CPython 3.13**, with exactly two third-party Python dependencies pinned in [requirements.txt](requirements.txt): **Pygame 2.6.1** (window, input, fonts, SDL audio) and **NumPy 2.5.5** (graphics and sound synthesis). All other imports are Python standard-library modules. Binary wheels include the needed SDL libraries, so this setup does not require a compiler or a separate SDL installation.
+
+Use **3.13**, rather than the default `python3` on this Mac, which is 3.14. Pygame 2.6.1 publishes regular CPython 3.13 wheels for Apple Silicon, Intel Mac, and Windows x64, but no CPython 3.14 wheels. A plain `pip install pygame` under 3.14 can attempt a source build and fail. See the [official Pygame downloads](https://pypi.org/project/pygame/2.6.1/#files) and [NumPy downloads](https://pypi.org/project/numpy/2.5.5/#files). The free-threaded Python build is outside this tested setup.
+
+### macOS
+
+Run these commands in Terminal. With [Homebrew](https://brew.sh/) installed, install Python 3.13, then create a project-local environment:
 
 ```sh
-./raiderz.py               # or: python3 raiderz.py
-./raiderz.py --fullscreen
+brew install python@3.13
+cd ~/git-projects/Raiderz
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt
+.venv/bin/python -m pip check
+.venv/bin/python raiderz.py
 ```
+
+If you already use [uv](https://docs.astral.sh/uv/), you can replace the Homebrew install and `python3.13 -m venv .venv` steps with `uv venv --python 3.13 --managed-python --seed .venv`, run from the repository. This downloads Python 3.13 if needed; run the same `.venv/bin/python -m pip ...` commands afterward. This was the interpreter setup used for the Mac validation below. Neither method changes your default `python3`.
+
+For later launches, only these commands are needed:
+
+```sh
+cd ~/git-projects/Raiderz
+.venv/bin/python raiderz.py
+# Optional: start fullscreen
+.venv/bin/python raiderz.py --fullscreen
+```
+
+On keyboards that reserve F11 for a macOS shortcut, use Fn/Globe-F11 or the `--fullscreen` option. Use Esc to leave fullscreen. Keep Terminal open while playing so any errors remain visible.
+
+### Windows
+
+Install **standard 64-bit CPython 3.13** from [python.org's Windows downloads](https://www.python.org/downloads/windows/), including the Python launcher when offered, then reopen PowerShell. These instructions target Windows x64; Windows ARM64 Python and the free-threaded build are not covered.
+
+Open PowerShell in your Raiderz checkout, in the folder containing `raiderz.py` and `requirements.txt` (for example, `cd "$HOME\git-projects\Raiderz"`), then run:
+
+```powershell
+py -3.13 --version
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe raiderz.py
+```
+
+For later launches, open PowerShell in the same folder and run:
+
+```powershell
+.\.venv\Scripts\python.exe raiderz.py
+# Optional: start fullscreen
+.\.venv\Scripts\python.exe raiderz.py --fullscreen
+```
+
+No environment activation or PowerShell execution-policy change is needed. If `py` is unavailable, use the full path to your installed Python 3.13 `python.exe` for the first two commands. Do not double-click `raiderz.py` to diagnose a failure: the window may close before you can read the error.
+
+### Linux
+
+The original Linux route uses distribution packages (Python 3.8+ with compatible distro-provided Pygame 2 and NumPy). On Ubuntu/Debian:
+
+```sh
+sudo apt install python3-pygame python3-numpy
+cd ~/git-projects/Raiderz
+python3 raiderz.py
+```
+
+Alternatively, use Python 3.13 with a virtual environment and `requirements.txt` as in the Mac setup, omitting the Homebrew step. Optional spoken alerts use `spd-say` (speech-dispatcher), `espeak-ng`, or `espeak` when one is installed. These speech tools are not required to launch or play. The current code has no built-in macOS or Windows speech backend; synthesized game effects and music work independently of speech.
 
 To add Raiderz to the applications menu (under Games) and put an icon on the desktop, run:
 
@@ -35,9 +96,24 @@ To add Raiderz to the applications menu (under Games) and put an icon on the des
 linux/install-launcher.sh
 ```
 
-The script points the launcher at wherever this folder is; re-run it if you move the folder.
+The script is **Linux-only** and uses the system `python3`; install the distro packages for this launcher route. It points the launcher at wherever this folder is; re-run it if you move the folder.
 
 F11 toggles fullscreen, and Esc leaves it. Controls match the browser version: mouse, keyboard, joystick/gamepad (stick, button 1 fires, D-pad or W/S for speed), and touch on touchscreens. EXIT GAME closes the program. Sounds are generated when the game starts, which takes a second or two. When `Raiderz.html` changes, the Python port must be updated separately.
+
+### Dependency troubleshooting
+
+- **`ModuleNotFoundError: pygame` or `numpy`:** run the install command using the same `.venv` Python used to launch the game. A separate global `pip` may install into a different interpreter.
+- **`externally-managed-environment`:** use the `.venv` commands above; they keep game packages separate from Homebrew or OS Python. Do not use `sudo pip` or `--break-system-packages`.
+- **`No matching distribution found`, SDL headers missing, or a compiler error:** check `.venv/bin/python --version` (Mac) or `.\.venv\Scripts\python.exe --version` (Windows). It must be standard Python 3.13 for this setup. Create a fresh environment with that interpreter if the existing `.venv` uses 3.14 or another incompatible build. The `--only-binary=:all:` install deliberately avoids compiling SDL/Pygame from source.
+- **Missing `pip`:** run the environment's Python with `-m ensurepip --upgrade`, then repeat the install steps.
+- **An old environment still fails after updating:** virtual environments are local and not portable between machines. Rename the old `.venv`, create a new one with Python 3.13, and reinstall `requirements.txt`.
+- **No spoken alerts on Mac/Windows:** expected with the current speech implementation. Effects/music do not need a speech package. If audio initialization fails, the game continues silently; check the selected system output device.
+
+### Validation — December 14, 2026
+
+Tested on **macOS 26.7.3, Apple Silicon**, using **CPython 3.13.18, Pygame 2.6.1, and NumPy 2.5.5** in a fresh virtual environment. Both packages installed from binary wheels, and `pip check` found no broken requirements. The actual Cocoa game window rendered the title and flight scenes; Space started a game, firing worked, and P paused/resumed play. Starting with `--fullscreen`, leaving fullscreen with Esc, and toggling it with F11 also passed. SDL audio initialized at 44.1 kHz, 16-bit stereo, and the game generated all eight effects, eleven engine loops, twenty blips, twelve impact crackles, and both music tracks without errors.
+
+The same pinned requirements also downloaded successfully as **Windows x64 CPython 3.13 wheels**, including dependency resolution. Windows game execution has not been tested on a Windows machine; the Mac run does not establish Windows audio, input, or fullscreen behavior.
 
 ## Record the next update
 

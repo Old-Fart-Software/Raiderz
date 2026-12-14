@@ -1,0 +1,4 @@
+# Tested desktop setup: standard CPython 3.13 (not the free-threaded build).
+# Use a virtual environment; these packages include prebuilt Mac/Windows wheels.
+pygame==2.6.1
+numpy==2.5.5
