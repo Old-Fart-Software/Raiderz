@@ -1,0 +1,60 @@
+# Sector-counter regression checks
+
+The sector diamond must show the number of living ships in that fleet after every kill. A nonfatal hit must not reduce it. The charted-enemy HUD uses the same fleet lists; `+` continues to indicate off-chart reinforcements.
+
+Python and browser JavaScript previously retained the original fleet until the sector was cleared. They now store the surviving ship types immediately. They also skip enemies already destroyed by another laser in the same frame. All four engines now clear the final ship from the map even when the player dies in that frame, while retaining the loss outcome and suppressing the sector-clear bonus on death.
+
+Each engine has six matching regression scenarios:
+
+1. Three sequential kills show **3 → 2 → 1 → cleared**, and the HUD total follows.
+2. A nonfatal hit leaves the count unchanged.
+3. Multiple lasers in one frame count each destroyed ship once.
+4. Leaving and returning to a partially cleared, stationary fleet preserves its survivors.
+5. A cleared sector stays empty after returning; its 250-point clear bonus is awarded once.
+6. The last kill still clears the map when the player dies in that frame; death remains a loss and does not earn the clear bonus.
+
+The travel fixtures put the fleet next to a base so normal fleet movement does not change its sector during the test. Other charted and off-chart fleets remain present to check HUD totals and avoid an unrelated campaign victory.
+
+Python tests call the real Pygame panel renderer and capture its text calls. Browser tests execute the actual inline script from `Raiderz.html` in Node's VM, with browser I/O stubbed, and check the text emitted by the real panel renderer. Native tests exercise actual laser collisions and assert the fleet counts and HUD labels consumed by both native map renderers.
+
+## Run the Python and browser checks
+
+From the repository, after installing the Python dependencies as described in the main README:
+
+```sh
+.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v
+node --test tests/sector-counts.test.cjs
+```
+
+On Windows, use `.\.venv\Scripts\python.exe` in place of `.venv/bin/python`. The Python tests use SDL's dummy display/audio drivers and do not open a window. Node is needed only for these JavaScript checks; browser gameplay still requires no Node/npm installation. There are no npm test dependencies.
+
+## Native checks
+
+The corresponding tests live in `GameModelTests.swift` in Raiderz-iOS and `GameModelTest.kt` in Raiderz-Android. Run the iOS scheme's tests in Xcode, or:
+
+```sh
+xcodebuild -project Raiderz.xcodeproj -scheme Raiderz \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' \
+  -derivedDataPath .build-counters -parallel-testing-enabled NO \
+  CODE_SIGNING_ALLOWED=NO test
+```
+
+For Android, use the JDK supplied by Android Studio and an available emulator:
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+./gradlew :app:connectedDebugAndroidTest
+```
+
+## Validation — December 14, 2026
+
+| Version | Passing checks |
+| --- | --- |
+| Python | 6 regression tests; CPython 3.13.18, Pygame 2.6.1, NumPy 2.5.5 on Mac |
+| Browser JavaScript | 6 regression tests; actual inline game script under Node 26.13.0 |
+| iPhone | 37 rule tests and 5 UI tests on iPhone 18 Pro Max / iOS 27.2 |
+| Android | 30 JVM tests and 13 emulator tests on Medium Phone API 37.0 |
+
+Android debug builds and lint also passed with zero lint errors and the existing fixed-orientation warning. The Android UI run used software graphics, 4 GB RAM, and four cores, after the iPhone simulator run completed; this avoided system-UI startup ANRs seen with concurrent cold boots on this Mac.
+
+Before the fix, the kill-count cases reproduced **3 instead of 2** in Python and JavaScript, and the simultaneous-death case reproduced **1 instead of 0** in every engine. The corrected incoming-bolt case retains a loss and the ship's kill points, with no sector-clear bonus.

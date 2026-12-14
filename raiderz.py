@@ -1056,6 +1056,8 @@ class Game:
             ab = sub(b, a)
             l.l -= dt
             for e in self.EN:
+                if e.dead:
+                    continue
                 t = cl(dot(sub(e.p, a), ab)/dot(ab, ab), 0, 1)
                 c = ad(a, ab, t)
                 if vlen(sub(c, e.p)) < TY[e.t].m.r:
@@ -1076,6 +1078,11 @@ class Game:
             l.p = b
         self.LS = [l for l in self.LS if l.l > 0]
         self.EN = [e for e in self.EN if not e.dead]
+        # Refresh the chart even if the player dies in this frame. Remember a
+        # clear separately so death still takes priority over the clear bonus.
+        sector_cleared = bool(self.FL[self.ps[1]][self.ps[0]]) and not self.EN
+        if self.FL[self.ps[1]][self.ps[0]]:
+            self.FL[self.ps[1]][self.ps[0]] = [e.t for e in self.EN] if self.EN else None
         for e in self.EN:
             self.upd_enemy(e, dt)
             T = TY[e.t]
@@ -1143,7 +1150,7 @@ class Game:
         if self.dmg >= 100:
             self.st = 'over'
             self.boom(cam.p, 2)
-        elif not self.EN and self.FL[self.ps[1]][self.ps[0]]:
+        elif sector_cleared:
             self.FL[self.ps[1]][self.ps[0]] = None
             self.score += 250
             self.check_bases(self.mvN > 2)

@@ -115,6 +115,12 @@ Tested on **macOS 26.7.3, Apple Silicon**, using **CPython 3.13.18, Pygame 2.6.1
 
 The same pinned requirements also downloaded successfully as **Windows x64 CPython 3.13 wheels**, including dependency resolution. Windows game execution has not been tested on a Windows machine; the Mac run does not establish Windows audio, input, or fullscreen behavior.
 
+## Sector-counter checks
+
+Sector diamonds and the charted-enemy HUD update after **each destroyed ship**, including partial fleet losses. Nonfatal hits leave the count unchanged. Destroyed ships stay removed when you warp away and return. The final ship is removed even if the player dies in the same frame; death still takes priority over victory and the sector-clear bonus.
+
+The four-platform fix and its regression checks are described in [tests/README.md](tests/README.md), with commands to repeat the checks. The Python dependencies above are sufficient for the Python tests; the browser regression tests additionally use Node's built-in test runner.
+
 ## Record the next update
 
 Start in the repository and get the latest committed version:

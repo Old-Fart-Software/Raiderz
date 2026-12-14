@@ -121,8 +121,11 @@ if(st==='warp'){wt-=dt;{const e_=8-wt;rsh=e_<2.5?e_/2.5:e_<5.5?1:Math.max(0,(8-e
 turn(cam,nx*1.5*dt,-ny*1.3*dt,0);const sp=fuel>0?th*100:0;cam.p=ad(cam.p,cam.f,sp*dt);fuel=Math.max(0,fuel-th*.01*dt);energy=Math.min(100,energy+7*dt);
 cool-=dt;if(gp_){const u=!!(gp_.buttons[12]&&gp_.buttons[12].pressed),d=!!(gp_.buttons[13]&&gp_.buttons[13].pressed);if(u&&!jU)th=Math.min(10,th+1);if(d&&!jD)th=Math.max(0,th-1);jU=u;jD=d}
 if(((mode==='mouse'&&mdown&&mx<VW)||KD.Space||(mode==='touch'&&autoAim())||(gp_&&gp_.buttons[0]&&gp_.buttons[0].pressed))&&cool<=0&&energy>=1&&!BASE)shoot();
-for(const l of LS){const a=l.p,b=ad(a,l.v,dt),ab=sub(b,a);l.l-=dt;for(const e of EN){const t=cl(dot(sub(e.p,a),ab)/dot(ab,ab),0,1),c=ad(a,ab,t);if(len(sub(c,e.p))<TY[e.t].m.r){l.l=0;e.hp--;hitFx(c);snd('crack',1);for(let i=0;i<1;i++){const fc=TY[e.t].m.f[Math.floor(Math.random()*TY[e.t].m.f.length)].c;PT.push({k:'c',p:[...c],v:ad(rv(rnd(60,180)),e.f,-80),l:rnd(.6,1),L:1,rot:rnd(0,6),sz:rnd(3,7),c:fc.join(',')})}if(e.hp<=0){e.dead=1;score+=TY[e.t].pts;boom(e.p,1.3,[...TY[e.t].m.f.slice(0,3).map(f=>f.c),[230,120,40]]);snd('boom',Math.min(1,2500/len(sub(e.p,cam.p))+.15))}break}}l.p=b}
+for(const l of LS){const a=l.p,b=ad(a,l.v,dt),ab=sub(b,a);l.l-=dt;for(const e of EN){if(e.dead)continue;const t=cl(dot(sub(e.p,a),ab)/dot(ab,ab),0,1),c=ad(a,ab,t);if(len(sub(c,e.p))<TY[e.t].m.r){l.l=0;e.hp--;hitFx(c);snd('crack',1);for(let i=0;i<1;i++){const fc=TY[e.t].m.f[Math.floor(Math.random()*TY[e.t].m.f.length)].c;PT.push({k:'c',p:[...c],v:ad(rv(rnd(60,180)),e.f,-80),l:rnd(.6,1),L:1,rot:rnd(0,6),sz:rnd(3,7),c:fc.join(',')})}if(e.hp<=0){e.dead=1;score+=TY[e.t].pts;boom(e.p,1.3,[...TY[e.t].m.f.slice(0,3).map(f=>f.c),[230,120,40]]);snd('boom',Math.min(1,2500/len(sub(e.p,cam.p))+.15))}break}}l.p=b}
 LS=LS.filter(l=>l.l>0);EN=EN.filter(e=>!e.dead);
+// Refresh counts even on player death; remember a clear separately for scoring priority.
+const sectorCleared=!!FL[ps[1]][ps[0]]&&!EN.length;
+if(FL[ps[1]][ps[0]])FL[ps[1]][ps[0]]=EN.length?EN.map(e=>e.t):null;
 for(const e of EN){updE(e,dt);const T_=TY[e.t],df=1-e.hp/T_.hp;if(df>0){const rt=(3+12*df)*dt;if(Math.random()<rt*.6){const fc=T_.m.f[Math.floor(Math.random()*T_.m.f.length)].c;PT.push({k:'c',p:ad(e.p,rv(T_.m.s*1.2)),v:ad(rv(30+40*df),e.f,-40),l:rnd(.5,.9),L:.9,rot:rnd(0,6),sz:rnd(3,6),c:fc.join(',')})}if(Math.random()<rt*.6)PT.push({k:'g',p:ad(e.p,rv(T_.m.s)),v:ad(rv(15),e.f,-30),l:rnd(.2,.4),L:.4,s:rnd(8,16)*(.6+df),c:Math.random()<.5?'255,150,40':'255,90,30'});if(df>.5&&Math.random()<rt*.3)PT.push({k:'s',p:ad(e.p,rv(T_.m.s*.6)),v:rv(200),l:rnd(.1,.25),L:.25})}}
 for(const m of EM){m.p=ad(m.p,m.v,dt);m.l-=dt;if(len(sub(m.p,cam.p))<55){m.l=0;dmg+=m.dm;flash=1;shake=1;snd('boom',.5);for(let i=0;i<14;i++)PT.push({k:'s',p:ad(cam.p,cam.f,60),v:rv(400),l:.5,L:.5})}}
 EM=EM.filter(m=>m.l>0);
@@ -132,7 +135,7 @@ if(BASE){BASE.ang+=.5*dt;const bd=len(sub(BASE.p,cam.p));if(bd<100&&!BASE.inn){B
 {const now=performance.now()/1000;if(dmg>50){if(!dmgAl||now>nD){say('Damage level critical!');nD=now+9}dmgAl=true}else dmgAl=false;if(fuel<=25){if(!fuelAl||now>nF){say('Fuel status critical!');nF=now+9}fuelAl=true}else fuelAl=false}shake=Math.max(0,shake-dt*1.8);
 let best=-1;tgt=null;for(const e of EN){const d=sub(e.p,cam.p),z=dot(d,cam.f);if(z>0){const c=z/len(d);if(c>best){best=c;tgt=e}}}
 if(dmg>=100){st='over';boom(cam.p,2)}
-else if(!EN.length&&FL[ps[1]][ps[0]]){FL[ps[1]][ps[0]]=null;score+=250;checkBases(mvN>2);if(!SB.flat().some(Boolean)){st='over';overMsg='ALL STARBASES DESTROYED';return}if(FL.every(r=>r.every(c=>!c))&&!OF.length){st='win';playCoda()}}}
+else if(sectorCleared){FL[ps[1]][ps[0]]=null;score+=250;checkBases(mvN>2);if(!SB.flat().some(Boolean)){st='over';overMsg='ALL STARBASES DESTROYED';return}if(FL.every(r=>r.every(c=>!c))&&!OF.length){st='win';playCoda()}}}
 // ---------- render ----------
 function drawShip(e){const M=e.b?SBM:TY[e.t].m,s=M.s,W=M.v.map(v=>{let x=v[0]*s,y=v[1]*s;const z=v[2]*s;if(e.b){const c=Math.cos(e.ang),sn=Math.sin(e.ang),x0=x;x=x0*c-y*sn;y=x0*sn+y*c}return ad(e.p,[e.r[0]*x+e.u[0]*y+e.f[0]*z,e.r[1]*x+e.u[1]*y+e.f[1]*z,e.r[2]*x+e.u[2]*y+e.f[2]*z])}),P=W.map(pr),fl=[];
 for(const f of M.f){let z=0,ok=1;for(const i of f.i){z+=P[i][2];if(P[i][2]<2)ok=0}if(ok)fl.push([z/f.i.length,f])}
