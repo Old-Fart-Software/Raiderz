@@ -1,0 +1,175 @@
+# Raiderz player's guide
+
+December 13, 2026 · David W. Irish
+
+## Your mission
+
+Destroy every enemy fleet in the galaxy before the enemy destroys all of your starbases. You fly a starfighter in first person, hunt fleets sector by sector across an 8 × 8 map, and dock at starbases to refuel and repair.
+
+- **You win** when every enemy fleet is gone, including fleets that have not yet arrived on the map.
+- **You lose** when your ship reaches 100% damage, or when the enemy destroys your last starbase.
+
+Each game starts with 6 to 20 enemy fleets of 2 to 4 ships each, and 2 to 4 starbases near the middle of the map.
+
+## Starting the game
+
+Raiderz is a single web page, `Raiderz.html`, that runs in any modern browser with nothing to install. Turn your sound on: much of the game's information comes through audio.
+
+1. Open `Raiderz.html` in your browser. The title screen shows **RAIDERZ** and the revision number.
+2. Pick a control mode with the buttons in the control panel on the right: **Joystick**, **Mouse**, **Keyboard** or **Touch**. Mouse is selected at first.
+3. Click the cockpit view, tap it, or press **Space** to launch. The opening music plays as the game begins.
+
+After a win or a loss, click, tap or press Space to return to the title screen, then launch again for a new game.
+
+**On a phone or tablet:** hold the device sideways. Tapping the view on the title screen starts the game in Touch mode. On Android, the game goes full screen on your first tap. On an iPhone or iPad, open the game in Safari, tap **Share**, then **Add to Home Screen**, and launch it from the new icon to play full screen.
+
+## Controls
+
+Choose a control mode in the control panel at any time; the highlighted button is the active mode. Space always fires, and **W** and **S** always change speed, whichever mode you pick.
+
+| Action | Mouse | Keyboard | Joystick | Touch |
+| --- | --- | --- | --- | --- |
+| Steer | Move the mouse away from the center of the view | Arrow keys | Move the stick | Drag one finger anywhere in the view |
+| Fire lasers | Hold the left mouse button, or Space | Hold Space | Button 1, or Space | Automatic when an enemy is in front of you |
+| Speed up | W | W | W or D-pad up | **+** button at the right edge of the view |
+| Slow down | S | S | S or D-pad down | **−** button at the right edge of the view |
+
+Speed runs from 0 (stopped) to 10 (fastest), one step per press.
+
+**Controls in every mode**
+
+- **P**, or the **Pause** button, pauses and resumes the game.
+- **Exit game** ends the game. Your browser may not let it close the tab; if not, close the tab yourself.
+- The mouse or a tap always works in the control panel: the sector map, Pause, Exit game and the mode buttons.
+
+**Mode notes**
+
+- **Mouse:** the farther the pointer is from the center, the faster you turn.
+- **Keyboard and Joystick:** the mouse does not steer or fire; use it only in the control panel.
+- **Joystick:** your browser notices a controller only after you press a button or move the stick. Click **Reverse Y-axis** to flip up and down, for a flight-style stick where pulling back climbs.
+- **Touch:** where your finger first lands becomes the center; drag from there to steer and lift to stop turning. Tap the speed buttons with a second finger.
+
+## Reading the screen
+
+The screen has two parts: the cockpit view on the left, where you fly and fight, and the control panel on the right, which holds the map and your ship's status.
+
+**Cockpit view**
+
+- **Targeting reticle:** the green crosshair in the center. Your lasers fire straight at it.
+- **Target brackets:** red corner brackets around the enemy you are targeted on, the one closest to straight ahead.
+- **Front radar** (upper left) and **rear radar** (upper right): dots show enemies ahead of and behind you. A dot left of center is to your left, and one above center is above you; the rear radar is drawn as if you were looking back. Hawks are orange, Raiders red and Strikers yellow, your current target has a white ring, and a starbase is a yellow circle.
+- **Dials** on the dashboard: SPD (speed), ENG (energy), FUEL and DMG (damage). The FUEL needle turns red at 25% or less, and the DMG needle above 50%.
+- **Status lights:** flash for high damage, low fuel, a target locked, a starbase in the sector and laser fire.
+
+**Control panel, top to bottom**
+
+| Item | What it shows |
+| --- | --- |
+| Sector map | The 8 × 8 galaxy: enemy fleets, starbases and your position |
+| Pause and Exit game | Pause or resume the game; end it |
+| Control mode buttons | Joystick, Reverse Y-axis, Mouse, Keyboard, Touch, with a short hint below |
+| Energy, Fuel, Damage bars | Each from 0 to 100% |
+| Speed, Score, Sector, Enemies | Your speed out of 10, your points, where you are, and enemy ships on the map; a **+** after the count means more fleets are waiting off the map |
+| Target readout | The targeted ship's type, its points, its distance and its X, Y, Z position from you |
+| Starbase distance | Shown when a starbase is in your sector |
+| Alerts | Red warning messages (see Warnings and alerts) |
+
+## Getting around
+
+You travel between sectors by warping: click any sector on the map to jump there, as long as you have the fuel.
+
+**Sector map symbols**
+
+- **Red diamond with a number:** an enemy fleet; the number is how many ships it has.
+- **Yellow circle:** a starbase.
+- **Green square:** your current sector.
+
+**Warping**
+
+1. Point at a sector. The top of the panel shows the warp cost, in red with "LOW" if you can't afford it.
+2. Click the sector. If you don't have enough fuel, a message tells you how much you need.
+3. The warp takes about 8 seconds. The view shifts to red as the engines rev up, holds at full warp for about 3 seconds, then fades back to normal as you arrive. Your targeting reticle stays green throughout.
+
+A warp costs 3% fuel plus 3% for each sector of distance: about 6% to a neighboring sector, 7% diagonally, and up to 33% across the whole map.
+
+Flying also burns fuel slowly, faster at higher speeds: at speed 10 you use about 6% a minute. If fuel runs out, your ship stops and you cannot warp, so keep enough in reserve to reach a starbase.
+
+Every second warp, each enemy fleet moves one sector closer to its nearest starbase.
+
+## Combat
+
+When you warp into a sector with an enemy fleet, its ships close in and attack. Destroy every ship in the sector to clear it.
+
+**Lasers and energy**
+
+- Your green lasers fire about 9 shots a second while you hold the fire control, alternating between the left and right guns.
+- Each shot flies straight along the path it was fired on and does not bend if you turn afterwards, so lead moving targets.
+- Each shot uses 0.9% energy, and energy recharges at 7% a second. You need at least 1% to fire, so holding fire for a long time slowly drains it.
+- Each hit knocks off a piece of the enemy ship, and damaged ships trail debris and sparks.
+
+**Enemy ships**
+
+| Ship | Points | Laser hits to destroy | Damage per missile | Description |
+| --- | --- | --- | --- | --- |
+| Hawk | 100 | 10 | 10% | White, boxy and slow to turn; the most common ship |
+| Raider | 200 | 5 | 20% | Dark wedge with a red stripe; the fastest and quickest to turn, and fires most often |
+| Striker | 300 | 15 | 30% | Gray fighter with four swept-forward wings; the toughest and most dangerous |
+
+Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
+
+**How enemies fight**
+
+- Each ship flies straight at you and fires a missile, with a "pew pew" sound, when its nose points at you within range.
+- When a ship gets close, it breaks away for 2 to 3 seconds, then turns back for another run.
+- A missile hit adds its damage to your Damage bar, shakes the view and flashes it red. At 100% damage your ship is destroyed.
+
+## Starbases
+
+Starbases are your only way to refuel and repair, and losing all of them loses the game.
+
+**Docking**
+
+1. Warp to a sector with a yellow circle on the map.
+2. Find the station: a slowly rotating double ring, marked by a yellow circle in the view and on the radars. The panel shows its distance.
+3. Fly within 100 units of its center. A rising tone plays, fuel fills to 100%, damage drops to 0, and the message "Fuel tanks are full. Damage has been repaired." appears.
+
+To dock again, fly more than 160 units away, then come back. Your lasers are offline while you are in a starbase sector.
+
+**How the enemy destroys starbases**
+
+- A starbase is destroyed when 2 or more separate enemy fleets sit in the 8 sectors around it, diagonals included. One fleet alone, however large, cannot destroy it.
+- No starbase can be destroyed during the enemy's first two moves, which happen on your 2nd and 4th warps.
+- If you are fighting a fleet in a sector next to a starbase, that starbase is safe until you clear the sector. If 2 or more fleets are still next to it after that, it is destroyed.
+
+**How fleets move**
+
+- Every second warp, each fleet moves one sector toward its nearest starbase.
+- Fleets never merge, never share a sector and never enter a starbase's sector.
+- No more than 5 fleets are on the map at once. The rest wait just off the edge and move in as you destroy fleets, so you are never facing everyone at once.
+
+## Warnings and alerts
+
+The game warns you by sight and sound, so you can react without watching the panel.
+
+| Alert | When it happens | What you see | What you hear |
+| --- | --- | --- | --- |
+| Damage level critical | Damage above 50% | "Damage level critical!" blinking red in the panel; DMG needle turns red | A spoken warning, repeated every 9 seconds, and a wailing siren until you repair |
+| Fuel status critical | Fuel at 25% or less | "Fuel status critical!" blinking red in the panel; FUEL needle turns red | A spoken warning, repeated every 9 seconds, and a low two-note "doo-dah" every 2 seconds |
+| Starbase destroyed | Enemy fleets destroy a starbase | "Starbase Destroyed!" in red for 5 seconds | Four low beeps: three short, one long |
+| Lasers offline | You are in a starbase sector | "LASERS OFFLINE - STARBASE SECTOR" in yellow at the top of the view | Nothing |
+
+The damage and fuel warnings stop as soon as you dock at a starbase. The spoken voice comes from your browser, so it sounds different on different devices, and some devices have no voice installed.
+
+## Scoring and tips
+
+You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker, plus a 250-point bonus for every sector you clear.
+
+**Tips**
+
+- Watch the map before you warp. Head first for fleets that are close to a starbase, especially where two fleets could both end up next to the same one.
+- Remember that fleets move every second warp, so short hops buy you time; long jumps across the map cost fuel without slowing the enemy.
+- Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%.
+- Take Strikers seriously. Four of their missiles will destroy you, and they need 15 hits.
+- Use the radars. A dot on the rear radar means something is behind you; turn to face it before it lines up a shot.
+- Lead moving targets, since your laser shots keep their original path.
+- Ease off the trigger if your energy runs low; it recharges in a few seconds.

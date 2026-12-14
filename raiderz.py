@@ -1335,7 +1335,7 @@ class Game:
                 pygame.draw.line(A, (int(255*q), int((180+q*60)*q), int(90*q)), ipt(Pp), ipt(Q), 2)
             v.blit(A, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
         if st in ('play', 'warp'):
-            gc = self.tc((74, 206, 115))
+            gc = (74, 206, 115)  # reticle stays green during the warp red-shift
             for a, b in ((-30, -12), (12, 30)):
                 pygame.draw.line(v, gc, (CX+a, CY), (CX+b, CY), 2)
                 pygame.draw.line(v, gc, (CX, CY+a), (CX, CY+b), 2)
