@@ -161,3 +161,16 @@ git log -p -- Raiderz.html
 ```
 
 The repository is private under **Old Fart Software**. Its remote is `https://github.com/Old-Fart-Software/Raiderz.git`, and its main branch is `main`.
+
+## Shared mobile engine audio
+
+The iPhone and Android apps bundle the Python engine mix as eleven four-second, 48 kHz mono PCM loops. The exporter uses the existing `amb_loop()` synthesis, cyclic filters, and a shared fixed noise seed so neighboring throttle levels blend smoothly. Mobile apps load these files locally; Python and NumPy are only needed when regenerating them during development.
+
+From this repository, regenerate both banks with the project virtual environment:
+
+```sh
+.venv/bin/python tools/export_engine_audio.py --output ../Raiderz-iOS/Raiderz/Engine
+.venv/bin/python tools/export_engine_audio.py --output ../Raiderz-Android/app/src/main/assets/engine
+```
+
+`manifest.json` records the source revision/hash, generator hash, file checksums, and signal levels. Both mobile copies must match. Run the Python regression suite to check reproduction, waveform format, clipping, and loop boundaries.
