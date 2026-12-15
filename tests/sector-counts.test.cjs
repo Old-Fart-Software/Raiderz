@@ -67,6 +67,23 @@ function warp(x, y) {
   assert.deepEqual(value('ps'), [x,y]);
 }
 
+test('ships require the requested number of successful laser hits', () => {
+  for(const [kind,hits] of [[1,3],[0,5],[2,7]]) {
+    run(`counterFixture();EN=[];FL[0][0]=[${kind}];spawn(FL[0][0]);EN[0].p=[0,0,200];EN[0].cd=99`);
+    assert.equal(run('EN[0].hp'), hits);
+    for(let hit=1;hit<=hits;hit++) {
+      run('counterShoot()');
+      if(hit<hits) {
+        checkCount(1);
+        assert.equal(run('EN[0].hp'), hits-hit);
+        assert.equal(run('score'), 0);
+      } else {
+        checkCount(0);
+        assert.equal(run(`score`), run(`TY[${kind}].pts`)+250);
+      }
+    }
+  }
+});
 test('each kill updates the visible sector and total labels', () => {
   checkCount(3);
   for(const count of [2,1,0]) {run('counterShoot()');checkCount(count);}

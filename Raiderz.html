@@ -75,7 +75,7 @@ const SBM=MS(11,0);
 poly(SBM,[P(R+t,-w,a0),P(R+t,-w,a1),P(R+t,w,a1),P(R+t,w,a0)],c);poly(SBM,[P(R-t,-w,a0),P(R-t,-w,a1),P(R-t,w,a1),P(R-t,w,a0)],'#7e8591');poly(SBM,[P(R-t,w,a0),P(R-t,w,a1),P(R+t,w,a1),P(R+t,w,a0)],c);poly(SBM,[P(R-t,-w,a0),P(R-t,-w,a1),P(R+t,-w,a1),P(R+t,-w,a0)],c);
 if(i%2==0)poly(SBM,[P(R+t+.02,-w*.3,a0+.03),P(R+t+.02,-w*.3,a1-.03),P(R+t+.02,w*.3,a1-.03),P(R+t+.02,w*.3,a0+.03)],'#ffd34a')}};ring(8,.5,1.1,28,'#d9dce2','#a9aeb9');ring(5,.4,.8,24,'#c5c9d1','#9096a2')}
 box(SBM,0,0,0,1.3,1.3,1.6,'#b9bec8');box(SBM,0,0,0,.35,.35,3.6,'#8a909c');box(SBM,0,0,0,8,.18,.18,'#868d99');box(SBM,0,0,0,.18,8,.18,'#868d99');
-const TY=[{n:'HAWK',m:HK,pts:100,sp:380,tr:.9,fi:1.9,hp:10},{n:'RAIDER',m:RD,pts:200,sp:560,tr:1.8,fi:1.2,hp:5},{n:'STRIKER',m:XW,pts:300,sp:520,tr:1.4,fi:1.5,hp:15}];
+const TY=[{n:'HAWK',m:HK,pts:100,sp:380,tr:.9,fi:1.9,hp:5},{n:'RAIDER',m:RD,pts:200,sp:560,tr:1.8,fi:1.2,hp:3},{n:'STRIKER',m:XW,pts:300,sp:520,tr:1.4,fi:1.5,hp:7}];
 const LT=nm([.5,.8,-.3]);
 // ---------- state ----------
 let st='title',paused=false,th=3,energy=100,fuel=100,dmg=0,score=0,ps=[0,0],FL=[],EN=[],LS=[],EM=[],PT=[],cool=0,SB=[],BASE=null,msgT=0,msg='',sbT=0,wpN=0,mvN=0,mode='mouse',OF=[],rsh=0,revY=false,dmgAl=false,fuelAl=false,nD=0,nF=0,overMsg='SHIP DESTROYED',wt=0,wd=[0,0],tgt=null,flash=0,shake=0,last=0,shotN=0;

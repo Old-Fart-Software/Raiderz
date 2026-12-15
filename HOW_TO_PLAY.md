@@ -111,9 +111,9 @@ When you warp into a sector with an enemy fleet, its ships close in and attack. 
 
 | Ship | Points | Laser hits to destroy | Damage per missile | Description |
 | --- | --- | --- | --- | --- |
-| Hawk | 100 | 10 | 10% | White, boxy and slow to turn; the most common ship |
-| Raider | 200 | 5 | 20% | Dark wedge with a red stripe; the fastest and quickest to turn, and fires most often |
-| Striker | 300 | 15 | 30% | Gray fighter with four swept-forward wings; the toughest and most dangerous |
+| Hawk | 100 | 5 | 10% | White, boxy and slow to turn; the most common ship |
+| Raider | 200 | 3 | 20% | Dark wedge with a red stripe; the fastest and quickest to turn, and fires most often |
+| Striker | 300 | 7 | 30% | Gray fighter with four swept-forward wings; the toughest and most dangerous |
 
 Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 
@@ -169,7 +169,7 @@ You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker
 - Watch the map before you warp. Head first for fleets that are close to a starbase, especially where two fleets could both end up next to the same one.
 - Remember that fleets move every second warp, so short hops buy you time; long jumps across the map cost fuel without slowing the enemy.
 - Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%.
-- Take Strikers seriously. Four of their missiles will destroy you, and they need 15 hits.
+- Take Strikers seriously. Four of their missiles will destroy you, and they need 7 successful laser hits.
 - Use the radars. A dot on the rear radar means something is behind you; turn to face it before it lines up a shot.
 - Lead moving targets, since your laser shots keep their original path.
 - Ease off the trigger if your energy runs low; it recharges in a few seconds.

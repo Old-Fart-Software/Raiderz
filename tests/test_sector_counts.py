@@ -23,6 +23,9 @@ class SectorCountTests(unittest.TestCase):
         pygame.quit()
 
     def setUp(self):
+        self.reset_game()
+
+    def reset_game(self):
         with patch.object(r, 'make_neb', return_value=pygame.Surface((1, 1))):
             self.g = r.Game(self.screen, Mock())
         g = self.g
@@ -64,6 +67,26 @@ class SectorCountTests(unittest.TestCase):
         self.assertEqual(g.st, 'warp')
         g.update(8)
         self.assertEqual(g.ps, [x, y])
+
+    def test_actual_ship_health_requires_the_requested_number_of_hits(self):
+        for kind, hits in ((1, 3), (0, 5), (2, 7)):
+            with self.subTest(ship=r.TY[kind].n, hits=hits):
+                self.reset_game()
+                g = self.g
+                g.EN = []
+                g.FL[0][0] = [kind]
+                g.spawn(g.FL[0][0])
+                g.EN[0].p, g.EN[0].cd = (0, 0, 200), 99
+                self.assertEqual(g.EN[0].hp, hits)
+                for hit in range(1, hits + 1):
+                    self.shoot()
+                    if hit < hits:
+                        self.assert_count(1)
+                        self.assertEqual(g.EN[0].hp, hits - hit)
+                        self.assertEqual(g.score, 0)
+                    else:
+                        self.assert_count(0)
+                        self.assertEqual(g.score, r.TY[kind].pts + 250)
 
     def test_each_kill_updates_sector_and_total_labels(self):
         self.assert_count(3)

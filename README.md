@@ -115,6 +115,18 @@ Tested on **macOS 26.7.3, Apple Silicon**, using **CPython 3.13.18, Pygame 2.6.1
 
 The same pinned requirements also downloaded successfully as **Windows x64 CPython 3.13 wheels**, including dependency resolution. Windows game execution has not been tested on a Windows machine; the Mac run does not establish Windows audio, input, or fullscreen behavior.
 
+## Laser hit requirements
+
+The browser and Python versions use the same durability. The native mobile apps use one successful laser hit for every ship type.
+
+| Ship | Python / JavaScript | iPhone / Android |
+| --- | --- | --- |
+| Raider | 3 hits | 1 hit |
+| Hawk | 5 hits | 1 hit |
+| Striker | 7 hits | 1 hit |
+
+Ship point values and enemy missile damage keep their existing values. The regression checks spawn each ship with its configured health, confirm it survives until the required hit, and check the kill score, sector counter, and clear bonus.
+
 ## Sector-counter checks
 
 Sector diamonds and the charted-enemy HUD update after **each destroyed ship**, including partial fleet losses. Nonfatal hits leave the count unchanged. Destroyed ships stay removed when you warp away and return. The final ship is removed even if the player dies in the same frame; death still takes priority over victory and the sector-clear bonus.

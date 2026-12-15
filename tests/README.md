@@ -4,7 +4,7 @@ The sector diamond must show the number of living ships in that fleet after ever
 
 Python and browser JavaScript previously retained the original fleet until the sector was cleared. They now store the surviving ship types immediately. They also skip enemies already destroyed by another laser in the same frame. All four engines now clear the final ship from the map even when the player dies in that frame, while retaining the loss outcome and suppressing the sector-clear bonus on death.
 
-Each engine has six matching regression scenarios:
+Each engine has six matching counter regression scenarios:
 
 1. Three sequential kills show **3 → 2 → 1 → cleared**, and the HUD total follows.
 2. A nonfatal hit leaves the count unchanged.
@@ -16,6 +16,10 @@ Each engine has six matching regression scenarios:
 The travel fixtures put the fleet next to a base so normal fleet movement does not change its sector during the test. Other charted and off-chart fleets remain present to check HUD totals and avoid an unrelated campaign victory.
 
 Python tests call the real Pygame panel renderer and capture its text calls. Browser tests execute the actual inline script from `Raiderz.html` in Node's VM, with browser I/O stubbed, and check the text emitted by the real panel renderer. Native tests exercise actual laser collisions and assert the fleet counts and HUD labels consumed by both native map renderers.
+
+## Ship durability
+
+An additional test in each engine spawns all three ship types with their actual configured health and fires successful laser hits through the real collision code. Python/JavaScript use Raider 3, Hawk 5, and Striker 7 hits; iPhone/Android use one hit for every type. The test verifies no premature kill or score award, then checks the counter and ship points plus the sector-clear bonus on the final hit. The six counter-only scenarios use controlled health to isolate their individual edge cases.
 
 ## Run the Python and browser checks
 
@@ -46,7 +50,7 @@ For Android, use the JDK supplied by Android Studio and an available emulator:
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-## Validation — December 14, 2026
+## Sector-counter validation — December 14, 2026
 
 | Version | Passing checks |
 | --- | --- |
@@ -58,3 +62,7 @@ For Android, use the JDK supplied by Android Studio and an available emulator:
 Android debug builds and lint also passed with zero lint errors and the existing fixed-orientation warning. The Android UI run used software graphics, 4 GB RAM, and four cores, after the iPhone simulator run completed; this avoided system-UI startup ANRs seen with concurrent cold boots on this Mac.
 
 Before the fix, the kill-count cases reproduced **3 instead of 2** in Python and JavaScript, and the simultaneous-death case reproduced **1 instead of 0** in every engine. The corrected incoming-bolt case retains a loss and the ship's kill points, with no sector-clear bonus.
+
+## Durability validation — December 14, 2026
+
+The updated durability checks passed on all four engines: **7 Python tests**, **7 browser JavaScript tests**, **38 iPhone model/regression tests on the simulator**, and **31 Android JVM tests**. The Android debug build and lint also passed, with zero lint errors and the existing fixed-orientation warning. Each durability test checks all three ship types using freshly spawned, configured health; counter-only cases continue to use controlled health for their individual edge conditions.

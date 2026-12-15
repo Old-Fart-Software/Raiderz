@@ -190,9 +190,9 @@ def build_models():
 
 
 HK, RD, XW, SBM = build_models()
-TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=10),
-      Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=5),
-      Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=15)]
+TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=5),
+      Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=3),
+      Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=7)]
 LT = np.array(nm((.5, .8, -.3)))
 
 
