@@ -153,24 +153,55 @@ const hx=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16)),MS=(s,r)=>({v:[],f:[],s,r
 function poly(M,p,c){const b=M.v.length;M.v.push(...p);M.f.push({i:p.map((_,k)=>b+k),c:hx(c)})}
 function box(M,x,y,z,w,h,l,c){const b=M.v.length;for(const a of[-1,1])for(const d of[-1,1])for(const e of[-1,1])M.v.push([x+a*w,y+d*h,z+e*l]);[[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]].forEach(q=>M.f.push({i:q.map(k=>b+k),c:hx(c)}))}
 const mir=(M,p,c)=>{poly(M,p,c);poly(M,p.map(v=>[-v[0],v[1],v[2]]),c)};
-const HK=MS(14,85);// modular spine freighter-fighter
-box(HK,0,.2,3.2,1.1,.9,1.4,'#e9eaee');box(HK,0,.2,2.3,1.13,.93,.14,'#e07a1a');
-poly(HK,[[-1.1,-.7,4.6],[1.1,-.7,4.6],[0,.2,6.2]],'#d3d6dc');poly(HK,[[-1.1,1.1,4.6],[1.1,1.1,4.6],[0,.2,6.2]],'#d3d6dc');mir(HK,[[1.1,-.7,4.6],[1.1,1.1,4.6],[0,.2,6.2]],'#c4c8d0');
-poly(HK,[[-.7,1.12,2.7],[.7,1.12,2.7],[.5,1.12,4.3],[-.5,1.12,4.3]],'#2f6aa8');
-box(HK,0,0,-1.2,.35,.35,3.4,'#8f96a2');box(HK,0,0,.6,2.1,.14,.14,'#6f7682');box(HK,0,0,-2.6,2.1,.14,.14,'#6f7682');
-for(const x of[-2,2])for(const y of[-.9,.9]){box(HK,x,y,-1,.6,.6,2.4,'#d8dade');box(HK,x,y,-.2,.62,.62,.3,'#e07a1a')}
+// a stretched sphere along z: rx,ry = half width/height, L = half length, p < 1 fills it out (pointed football), p = .5 is round-ended
+const ell=(M,cx,cy,cz,rx,ry,L,seg,rg,p,cf)=>{const b=M.v.length;M.v.push([cx,cy,cz-L]);
+ for(let i=1;i<rg;i++){const t=i/rg,r=Math.pow(Math.sin(Math.PI*t),p),z=cz-L+2*L*t;for(let j=0;j<seg;j++){const a=j/seg*6.2832;M.v.push([cx+Math.cos(a)*rx*r,cy+Math.sin(a)*ry*r,z])}}
+ M.v.push([cx,cy,cz+L]);const V=(i,j)=>b+1+(i-1)*seg+(j%seg),T=b+1+(rg-1)*seg;
+ for(let j=0;j<seg;j++){M.f.push({i:[b,V(1,j+1),V(1,j)],c:hx(cf(0,j))});M.f.push({i:[T,V(rg-1,j),V(rg-1,j+1)],c:hx(cf(rg-1,j))});
+  for(let i=1;i<rg-1;i++)M.f.push({i:[V(i,j),V(i,j+1),V(i+1,j+1),V(i+1,j)],c:hx(cf(i,j))})}};
+// a lathe-turned shape along z: pr = [[z offset, radius factor], ...] from tail tip to nose tip
+const lathe=(M,cx,cy,cz,rx,ry,pr,seg,cf)=>{const b=M.v.length,n=pr.length;M.v.push([cx,cy,cz+pr[0][0]]);
+ for(let i=1;i<n-1;i++)for(let j=0;j<seg;j++){const a=j/seg*6.2832;M.v.push([cx+Math.cos(a)*rx*pr[i][1],cy+Math.sin(a)*ry*pr[i][1],cz+pr[i][0]])}
+ M.v.push([cx,cy,cz+pr[n-1][0]]);const V=(i,j)=>b+1+(i-1)*seg+(j%seg),T=b+1+(n-2)*seg;
+ for(let j=0;j<seg;j++){M.f.push({i:[b,V(1,j+1),V(1,j)],c:hx(cf(0,j))});M.f.push({i:[T,V(n-2,j),V(n-2,j+1)],c:hx(cf(n-2,j))});
+  for(let i=1;i<n-2;i++)M.f.push({i:[V(i,j),V(i,j+1),V(i+1,j+1),V(i+1,j)],c:hx(cf(i,j))})}};
+const POD=[[-2.4,0],[-2,.55],[-1.6,.85],[-1.2,1],[.8,1],[1.1,1],[1.6,.85],[2,.55],[2.4,0]];// original pod length, tube with pointed ends
+const HK=MS(14,85);// modular spine freighter-fighter: football nose, round pods
+ell(HK,0,.2,3.9,1.05,.62,2.5,12,7,.8,(i,j)=>i==1?'#e07a1a':(i>=4&&i<=5&&j>=2&&j<=4)?'#2f6aa8':j>=7&&j<=11?'#c4c8d0':'#e9eaee');
+box(HK,0,0,-1.2,.35,.35,3.4,'#8f96a2');box(HK,0,0,.6,1.3,.12,.12,'#6f7682');box(HK,0,0,-2.6,1.3,.12,.12,'#6f7682');
+for(const x of[-1.2,1.2]){for(const z of[.6,-2.6])box(HK,x,0,z,.09,.55,.09,'#6f7682');for(const y of[-.75,.75])lathe(HK,x,y,-1,.5,.5,POD,8,i=>i==4?'#e07a1a':'#d8dade')}
 box(HK,0,0,-5,.9,.9,.7,'#5d636e');for(const x of[-.5,.5])box(HK,x,0,-5.8,.28,.28,.2,'#ffa04a');
-const RD=MS(16,75),N_=[0,0,5],L_=[-3.6,0,-2.5],R_=[3.6,0,-2.5],T_=[0,0,-1.2],U_=[0,.8,-1.2],D_=[0,-.8,-1.2];// dart raider
-[[N_,L_,U_],[N_,U_,R_],[L_,U_,T_],[R_,U_,T_]].forEach((p,i)=>poly(RD,p,i<2?'#4a5262':'#3b424f'));
-[[N_,L_,D_],[N_,D_,R_],[L_,D_,T_],[R_,D_,T_]].forEach(p=>poly(RD,p,'#2c313c'));
-poly(RD,[[-.12,.3,3],[.12,.3,3],[.12,.74,-.4],[-.12,.74,-.4]],'#ff2a2a');mir(RD,[[-1.8,0,-2],[-1.8,1.3,-2.5],[-1.8,0,-2.5]],'#59606f');
-mir(RD,[[-2.2,.02,-1.6],[-3,.02,-2.1],[-2.2,.02,-2.1]],'#b8352c');box(RD,0,0,-2.5,.8,.25,.15,'#ff6a1a');
+// oval raider: flat bottom, rounded top, canopy near the nose
+const oval=(M,cz,rx,rz,h,lo,seg,rr,cf,tp=0)=>{const b=M.v.length;M.v.push([0,h,cz]);
+ for(const p of rr)for(let j=0;j<seg;j++){const a=j/seg*6.2832;M.v.push([Math.cos(a)*rx*p*(1-tp*Math.sin(a)),h*Math.pow(1-p*p,.55),cz+Math.sin(a)*rz*p])}
+ const B=M.v.length;for(let j=0;j<seg;j++){const a=j/seg*6.2832;M.v.push([Math.cos(a)*rx*(1-tp*Math.sin(a)),lo,cz+Math.sin(a)*rz])}M.v.push([0,lo,cz]);
+ const V=(i,j)=>b+1+i*seg+(j%seg),n=rr.length;
+ for(let j=0;j<seg;j++){M.f.push({i:[b,V(0,j),V(0,j+1)],c:hx(cf('top',0,j))});
+  for(let i=0;i<n-1;i++)M.f.push({i:[V(i,j),V(i,j+1),V(i+1,j+1),V(i+1,j)],c:hx(cf('top',i+1,j))});
+  M.f.push({i:[V(n-1,j),V(n-1,j+1),B+(j+1)%seg,B+j],c:hx(cf('rim',0,j))});M.f.push({i:[B+seg,B+(j+1)%seg,B+j],c:hx(cf('bot',0,j))})}};
+const RD=MS(16,75);// oval raider
+oval(RD,1,2.5,4.4,.95,-.35,16,[.3,.55,.75,.9,1],(k,i,j)=>k=='bot'?'#2c313c':k=='rim'?'#59606f':(i>=4&&(j==0||j==8))?'#b8352c':(j%2?'#4a5262':'#3b424f'),.3);
+ell(RD,0,.62,4.0,.55,.4,1.0,10,5,.6,i=>i>=3?'#6fb4e8':'#2f6aa8');
+// two raised engine sections: from behind the canopy to just past the back edge, glowing at the rear
+const NAC=[[-3.3,0],[-3.3,.85],[-3.1,1],[2.7,1],[3.1,.65],[3.3,0]];
+for(const x of[-.85,.85]){const b=RD.v.length;lathe(RD,x,0,-.65,.42,.4,NAC,8,(i,j)=>i==0?'#ff6a1a':j%2?'#454b57':'#3a3f4a');for(let k=b;k<RD.v.length;k++)RD.v[k][1]+=.85;box(RD,x,.32,-2.5,.1,.24,.6,'#3a3f4a')}
+// four thin missile pods slung under the flat bottom, two each side of the cockpit line
+const MSL=[[-1.3,0],[-1.3,.8],[-1.2,1],[.9,1],[1.15,.6],[1.3,0]];
+for(const x of[-1.05,-.6,.6,1.05])lathe(RD,x,-.47,3.0,.13,.13,MSL,6,(i,j)=>i>=4?'#b8352c':j%2?'#7a818c':'#8a919c');
+// short, stubby forward-swept wings: root from the rear to near mid-ship, tips swept forward, red wingtips
+{const W=[[.95,-3.25,.11],[2.2,.8,.11],[4,1,.06],[4,-.4,.06]],up=W.map(([x,z,t])=>[x,-.17+t,z]),dn=W.map(([x,z,t])=>[x,-.17-t,z]),
+ L=(a,b)=>[a[0]+(b[0]-a[0])*.82,a[1]+(b[1]-a[1])*.82,a[2]+(b[2]-a[2])*.82],m1=L(up[1],up[2]),m0=L(up[0],up[3]);
+ mir(RD,[up[0],up[1],m1,m0],'#454c5b');mir(RD,[m1,up[2],up[3],m0],'#b8352c');mir(RD,dn,'#2c313c');
+ mir(RD,[up[1],up[2],dn[2],dn[1]],'#59606f');mir(RD,[up[0],up[3],dn[3],dn[0]],'#59606f');mir(RD,[up[2],up[3],dn[3],dn[2]],'#b8352c')}
 const XW=MS(15,70);// forward-swept X-wing fighter
-box(XW,0,0,-1,.7,.55,3,'#7b8a99');
-{const q=[[-.7,-.55,2],[.7,-.55,2],[.7,.55,2],[-.7,.55,2]];for(let i=0;i<4;i++)poly(XW,[q[i],q[(i+1)%4],[0,0,5.4]],i%2?'#8c9aa9':'#6d7b8a')}
-box(XW,0,.7,.4,.3,.22,.9,'#2f6fa5');box(XW,0,0,2.05,.72,.57,.08,'#c0322b');box(XW,0,0,-4.3,.55,.45,.4,'#444b54');box(XW,0,0,-4.75,.38,.3,.08,'#ff7a2a');
-[45,135,225,315].forEach((a,i)=>{const dx=Math.cos(a*Math.PI/180),dy=Math.sin(a*Math.PI/180),w=(k,z)=>[dx*k,dy*k,z],lz=k=>.5+(k-.6)/3.8*1.1,tz=k=>-1.8+(k-.6)/3.8*1.7,sg=(k0,k1,c)=>poly(XW,[w(k0,lz(k0)),w(k1,lz(k1)),w(k1,tz(k1)),w(k0,tz(k0))],c);
-sg(.6,2,i%2?'#6b7886':'#8794a3');sg(2,3.5,'#e8e8ee');sg(3.5,4.4,'#e3b418')});
+// tubular fuselage with a pointed nose and a red band, plus a raised bubble canopy
+lathe(XW,0,0,0,.72,.6,[[-4,0],[-4,.85],[-3.8,1],[1.85,1],[2.15,1],[3.2,.82],[4.4,.45],[5.4,0]],10,(i,j)=>i==4?'#c0322b':i>=5?(j%2?'#8c9aa9':'#6d7b8a'):(j%2?'#7b8a99':'#717f8e'));
+ell(XW,0,.46,2.68,.38,.44,1.15,10,6,.6,i=>i>=4?'#6fb4e8':'#2f6fa5');
+lathe(XW,0,0,0,.58,.5,[[-4.75,0],[-4.75,.72],[-4.82,1],[-3.95,1],[-3.95,0]],12,i=>i==0?'#ff7a2a':'#444b54');// round exhaust nozzle with a round glow
+const XMS=[[-1.1,0],[-1.1,.8],[-1,1],[.6,1],[.85,.6],[1.1,0]];// wingtip missile
+[45,135,225,315].forEach((a,i)=>{const dx=Math.cos(a*Math.PI/180),dy=Math.sin(a*Math.PI/180),w=(k,z)=>[dx*k,dy*k,z],lz=k=>-.2+(k-.6)/3.8*1.4,tz=k=>-3.7+(k-.6)/3.8*3.9,sg=(k0,k1,c)=>poly(XW,[w(k0,lz(k0)),w(k1,lz(k1)),w(k1,tz(k1)),w(k0,tz(k0))],c);
+sg(.6,2,i%2?'#6b7886':'#8794a3');sg(2,3.5,'#e8e8ee');sg(3.5,4.4,'#e3b418');
+ box(XW,dx*4.5,dy*4.5,1.35,.07,.07,1.15,'#5d636e');lathe(XW,dx*4.68,dy*4.68,2.0,.14,.14,XMS,6,i=>i>=4?'#c0322b':'#d8dade')});
 const SBM=MS(11,0);
 {const ring=(R,t,w,N,c1,c2)=>{for(let i=0;i<N;i++){const a0=i/N*6.2832,a1=(i+1)/N*6.2832,P=(r,z,a)=>[Math.cos(a)*r,Math.sin(a)*r,z],c=i%2?c1:c2;
 poly(SBM,[P(R+t,-w,a0),P(R+t,-w,a1),P(R+t,w,a1),P(R+t,w,a0)],c);poly(SBM,[P(R-t,-w,a0),P(R-t,-w,a1),P(R-t,w,a1),P(R-t,w,a0)],'#7e8591');poly(SBM,[P(R-t,w,a0),P(R-t,w,a1),P(R+t,w,a1),P(R+t,w,a0)],c);poly(SBM,[P(R-t,-w,a0),P(R-t,-w,a1),P(R+t,-w,a1),P(R+t,-w,a0)],c);
