@@ -1748,6 +1748,8 @@ class Game:
             T('Hunt down the enemy fleets.', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
+            T('Original Game by David W. Irish', 710, 22, '#9ab')
+            T('with help and porting by Roland Teague', 744, 22, '#9ab')
             if self.audio.ok and 'valk' not in self.audio.music:
                 T('preparing sound…', 680, 14, '#5a6a8a')
         elif self.paused:
