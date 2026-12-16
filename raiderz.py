@@ -8,7 +8,7 @@ Optional on Linux: speech-dispatcher (spd-say) or espeak-ng for spoken alerts.
 
 Run with the virtual environment's Python; see README.md for OS commands.
 Add --fullscreen to start fullscreen.
-Keys: F11 toggles fullscreen, Esc leaves fullscreen, P pauses.
+Keys: F11 toggles fullscreen, Esc leaves fullscreen (or closes How To Play), P pauses.
 """
 import math
 import os
@@ -462,7 +462,7 @@ def render_sfx():
     w1 = filt(noise(int(d*SR)), 'lowpass', ramp3(120, 1000, 150, 2.5, 5.5, 8, d))*ramp3(.05, 1.2, .01, 2.5, 5.5, 8, d)
     w2 = osc('sawtooth', ramp3(28, 75, 30, 2.5, 5.5, 8, d))*ramp3(.02, .18, .01, 2.5, 5.5, 8, d)
     S['warp'] = np.tanh(w1+w2)
-    S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .26)) for o, f, dd in ((0, 196, .2), (.24, 196, .2), (.48, 196, .2), (.72, 155.6, .9))])
+    S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
     n = int(.47*SR)
     g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
@@ -739,6 +739,14 @@ SSZ = 6000
 BGC = (2, 3, 10)
 
 
+class _Quiet:
+    """Silent stand-in for Audio, used when rendering the How To Play pictures offscreen."""
+    ok, music = False, ''
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
 class Game:
     def __init__(self, screen, audio):
         self.screen, self.audio = screen, audio
@@ -757,6 +765,7 @@ class Game:
         self.TN, self.tid, self.tst = [0.0, 0.0], None, [0.0, 0.0]
         self.jU = self.jD = False
         self.joys = {}
+        self.ht, self.ht_wasP, self.ht_bg, self.ht_views = False, False, None, []
         self.stars = np.random.uniform(0, SSZ, (800, 3))
         neb = [((.5, .2, .8), .6, 1, [200, 50, 120], [60, 110, 255], [255, 230, 200]),
                ((-.7, -.1, .6), .75, 7, [255, 120, 30], [30, 170, 170], [255, 240, 200]),
@@ -1570,9 +1579,12 @@ class Game:
         else:
             tx(s, 'CLICK A SECTOR TO WARP', 1574, 30, '#6a7a9a', 13, 'right')
         bx, by = 1206, 416
-        s.fill((58, 106, 58) if self.paused else (26, 34, 56), (bx, by, 246, 32))
-        pygame.draw.rect(s, (90, 106, 160), (bx, by, 246, 32), 1)
-        tx(s, 'RESUME' if self.paused else 'PAUSE', 1329, by+23, '#fff', 20, 'center')
+        s.fill((58, 106, 58) if self.paused else (26, 34, 56), (bx, by, 120, 32))
+        pygame.draw.rect(s, (90, 106, 160), (bx, by, 120, 32), 1)
+        tx(s, 'RESUME' if self.paused else 'PAUSE', 1266, by+23, '#fff', 18, 'center')
+        s.fill((26, 58, 74), (1332, by, 124, 32))
+        pygame.draw.rect(s, (127, 232, 255), (1332, by, 124, 32), 1)
+        tx(s, 'HOW TO PLAY', 1394, by+21, '#fff', 14, 'center')
         s.fill((90, 26, 26), (1462, by, 112, 32))
         pygame.draw.rect(s, (192, 80, 80), (1462, by, 112, 32), 1)
         tx(s, 'EXIT GAME', 1518, by+22, '#fff', 15, 'center')
@@ -1681,12 +1693,254 @@ class Game:
         self.panel()
         self.overlay()
 
+    # ------------------------------------------------ How To Play screen
+    HT_RET = pygame.Rect(1346, 28, 226, 50)
+
+    def ht_show(self):
+        if self.ht:
+            return
+        if self.ht_bg is None:
+            self.ht_build()
+        self.ht, self.ht_wasP = True, self.paused
+        if self.st in ('play', 'warp'):
+            self.paused = True
+        self.mdown, self.tid, self.TN = False, None, [0.0, 0.0]
+        self.KD.clear()
+
+    def ht_hide(self):
+        if not self.ht:
+            return
+        self.ht = False
+        for v in self.ht_views:
+            v.drag = None
+        if self.st in ('play', 'warp'):
+            self.paused = self.ht_wasP
+
+    def ht_down(self, x, y):
+        if self.HT_RET.collidepoint(x, y):
+            self.ht_hide()
+            return
+        for v in self.ht_views:
+            if v.rect.collidepoint(x, y):
+                v.drag = (x, y, v.yaw, v.pitch)
+                return
+
+    def ht_move(self, x, y):
+        for v in self.ht_views:
+            if v.drag:
+                v.yaw = v.drag[2]+(x-v.drag[0])*.012
+                v.pitch = cl(v.drag[3]+(y-v.drag[1])*.012, -.9, .9)
+
+    def ht_up(self):
+        for v in self.ht_views:
+            v.drag = None
+
+    def ht_pictures(self):
+        """Render the labelled cockpit and control-panel pictures with this game's own drawing code."""
+        rs, ns = random.getstate(), np.random.get_state()
+        random.seed(7)
+        np.random.seed(7)
+        try:
+            g = Game(pygame.Surface((LW, LH)).convert(), _Quiet())
+            g.new_game()
+            g.mode, g.mx, g.my = 'keyboard', float(CX), float(CY)
+            g.cam = Obj(p=(0, 0, 0), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1))
+
+            def mk(t, p, yw, pt, rl):
+                e = Obj(t=t, p=p, r=(-1, 0, 0), u=(0, 1, 0), f=(0, 0, -1), hp=TY[t].hp, cd=99, mode='atk', mt=0, bd=(0, 0, 1))
+                turn(e, yw, pt, rl)
+                return e
+            g.EN = [mk(1, (60, -20, 900), .5, .25, -.5), mk(0, (-420, 150, 1900), -.6, .1, .3), mk(2, (700, 60, -1400), 0, 0, 0)]
+            g.PT, g.EM, g.BASE = [], [], None
+            g.th, g.energy, g.fuel, g.dmg, g.score, g.st, g.paused = 4, 82.0, 64.0, 20.0, 1300, 'play', False
+            g.LS = [Obj(p=(-40, -25, 400), v=(0, 0, 5200), l=1.0)]
+            g.tgt = g.EN[0]
+            g.render()
+            shot = g.screen
+        finally:
+            random.setstate(rs)
+            np.random.set_state(ns)
+
+        def marker(s, x, y, n, r):
+            pygame.draw.circle(s, (10, 14, 24), (x, y), r+2)
+            pygame.draw.circle(s, (255, 211, 74), (x, y), r)
+            tx(s, n, x, y+r*.45, (10, 14, 24), int(r*1.3), 'center')
+        ck = shot.subsurface((0, 0, VW, LH)).copy()
+        for n, (x, y) in enumerate([(545, 405), (728, 378), (165, 38), (1015, 38), (470, 600), (166, 768), (410, 796), (1014, 768)], 1):
+            marker(ck, x, y, n, 15)
+        pn = shot.subsurface((VW, 0, LW-VW, 840)).copy()
+        for n, y in enumerate([220, 432, 469, 670, 735, 795], 1):
+            marker(pn, 13, y, n, 11)
+        return pygame.transform.smoothscale(ck, (606, 462)), pygame.transform.smoothscale(pn, (206, 412))
+
+    def ht_build(self):
+        ck, pn = self.ht_pictures()
+        s = pygame.Surface((LW, LH)).convert()
+        s.fill(BGC)
+        mono = lambda z: font(z)
+        def sec(r, title, hint=None):
+            s.fill((13, 16, 24), r)
+            pygame.draw.rect(s, (42, 51, 80), r, 1)
+            tx(s, title, r[0]+16, r[1]+30, '#9aabbb', 17)
+            if hint:
+                tx(s, hint, r[0]+r[2]-16, r[1]+28, '#6a7a9a', 12, 'right')
+
+        def rich(segs, x, y, w, z=14, lh=19):
+            """Word-wrapped text in coloured runs; returns the y below the last line."""
+            px, asc, sp = x, mono(z).get_ascent(), mono(z).size(' ')[0]
+            for txt, c in segs:
+                for i, word in enumerate(txt.split(' ')):
+                    if word == '':
+                        if i == 0:
+                            px += sp
+                        continue
+                    ww = mono(z).size(word)[0]
+                    if px > x and px+ww > x+w:
+                        px, y = x, y+lh
+                    tx(s, word, px, y+asc, c, z)
+                    px += ww+(sp if i < len(txt.split(' '))-1 else 0)
+            return y+lh
+
+        def keyitem(n, label, rest, x, y, w):
+            pygame.draw.circle(s, (255, 211, 74), (x+11, y+10), 11)
+            tx(s, str(n), x+11, y+15, (10, 14, 24), 13, 'center')
+            return rich([(label, '#7fe8ff'), (rest, '#e8ecff')], x+31, y, w-31)
+
+        # header
+        tx(s, 'RAIDERZ', 28, 78, '#5dff7a', 64)
+        x = 28+mono(64).size('RAIDERZ')[0]+28
+        tx(s, 'How to play', x, 66, '#7fe8ff', 24)
+        x += mono(24).size('How to play')[0]+28
+        rich([('Win', '#5dff7a'), (' by destroying every enemy fleet before they wipe out your starbases. You ', '#e8ecff'),
+              ('lose', '#ff7a7a'), (' if your ship reaches 100% damage or your last starbase falls.', '#e8ecff')], x, 34, 1320-x, 15, 21)
+        pygame.draw.line(s, (42, 51, 80), (28, 102), (1572, 102), 2)
+        # cockpit
+        sec((28, 118, 640, 706), 'THE COCKPIT')
+        s.blit(ck, (45, 166))
+        pygame.draw.rect(s, (42, 51, 80), (44, 165, 608, 464), 1)
+        left = [(1, 'Reticle:', ' your lasers fire straight at it'), (2, 'Target brackets:', " the enemy you're locked on"),
+                (3, 'Front radar:', ' enemies ahead'), (4, 'Rear radar:', ' enemies behind')]
+        right = [(5, 'Laser shot:', ' keeps its path when you turn, so aim ahead'), (6, 'Speed and energy', ' dials'),
+                 (7, 'Status lights:', ' damage, fuel, target, starbase'), (8, 'Fuel and damage', " dials turn red when it's bad")]
+        y = 646
+        for a, b in zip(left, right):
+            y = max(keyitem(*a, 45, y, 294), keyitem(*b, 357, y, 294))+6
+        # control panel
+        sec((690, 118, 330, 722), 'CONTROL PANEL')
+        s.blit(pn, (752, 166))
+        pygame.draw.rect(s, (42, 51, 80), (751, 165, 208, 414), 1)
+        y = 592
+        for item in [(1, 'Sector map:', ' fleets (red), starbases (yellow), you (green)'), (2, 'Pause, How To Play', ' and Exit game'),
+                     (3, 'Control mode', ' buttons'), (4, 'Energy, fuel, damage', ''),
+                     (5, 'Speed, score, sector, enemies', ' (+ = more waiting)'), (6, 'Target:', ' type, points, distance')]:
+            y = keyitem(*item, 707, y, 296)+5
+        rich([('Click a sector to warp.', '#ffd34a'), (' A jump costs 6% to 33% fuel.', '#9aabbb')], 707, y+8, 296, 13, 18)
+        # controls
+        sec((1042, 118, 530, 244), 'CONTROLS')
+        cols = (1059, 1152, 1380)
+        for i, h in enumerate(('Mode', 'Steer', 'Fire')):
+            tx(s, h, cols[i], 178, '#9aabbb', 13)
+        pygame.draw.line(s, (42, 51, 80), (1059, 188), (1555, 188), 1)
+        for r, row in enumerate((('Mouse', 'Move away from center', 'Hold left button'), ('Keyboard', 'Arrow keys', 'Hold Space'),
+                                 ('Joystick', 'Stick', 'Button 1'), ('Touch', 'Drag one finger', 'Automatic'))):
+            yy = 210+r*32
+            for i, cell in enumerate(row):
+                tx(s, cell, cols[i], yy, '#7fe8ff' if i == 0 else '#e8ecff', 14)
+            pygame.draw.line(s, (42, 51, 80), (1059, yy+10), (1555, yy+10), 1)
+        rich([('Every mode: ', '#e8ecff'), ('Space', '#ffd34a'), (' fires, ', '#e8ecff'), ('W/S', '#ffd34a'),
+              (' speed 0 to 10, ', '#e8ecff'), ('P', '#ffd34a'), (' pauses.', '#e8ecff')], 1059, 326, 496, 13, 18)
+        # enemy ships (models are drawn live on top of these cards)
+        sec((1042, 378, 530, 296), 'ENEMY SHIPS', 'drag to turn')
+        self.ht_views = []
+        for i, T in enumerate(TY):
+            cx = 1059+i*(158+11)
+            s.fill((22, 28, 44), (cx, 427, 158, 230))
+            pygame.draw.rect(s, (42, 51, 80), (cx, 427, 158, 230), 1)
+            tx(s, T.n, cx+9, 586, '#ff7a7a', 16)
+            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', T.hp), ('Missile', str((10, 20, 30)[i])+'% dmg'))):
+                tx(s, k, cx+9, 608+j*19, '#9aabbb', 13)
+                tx(s, v, cx+76, 608+j*19, '#e8ecff', 13)
+            self.ht_views.append(Obj(rect=pygame.Rect(cx+1, 435, 156, 126), M=T.m, yaw=.9+i*1.3, pitch=.35, spin=0.0, base=False, drag=None, k=None))
+        # starbases
+        sec((1042, 690, 530, 194), 'STARBASES')
+        s.fill((22, 28, 44), (1059, 736, 132, 132))
+        pygame.draw.rect(s, (42, 51, 80), (1059, 736, 132, 132), 1)
+        self.ht_views.append(Obj(rect=pygame.Rect(1060, 737, 130, 130), M=SBM, yaw=.9+3*1.3, pitch=.35, spin=0.0, base=True, drag=None, k=None))
+        y = 742
+        for lab, rest in (('Dock:', ' fly within 100 units to refuel and repair.'), ('Lasers are off', ' in starbase sectors.'),
+                          ('Danger:', ' 2 enemy fleets next to a base destroy it. Fleets move every second warp.')):
+            pygame.draw.circle(s, (232, 236, 255), (1209, y+9), 2)
+            y = rich([(lab, '#ffd34a'), (rest, '#e8ecff')], 1219, y, 336)+5
+        self.ht_bg = s
+
+    def draw_model(self, v):
+        """Draw a slowly turning model inside its box, fitted so it never leaves the box."""
+        M, r = v.M, v.rect
+        V = M.V
+        R = float(np.linalg.norm(V, axis=1).max())
+        d = R*3.2
+        if v.k is None:
+            mx = my = 1e-9
+            for a in np.arange(0, 6.283, .26):
+                for p in np.arange(-.9, .91, .3):
+                    ca, sa, cp, sp = math.cos(a), math.sin(a), math.cos(p), math.sin(p)
+                    X = V[:, 0]*ca+V[:, 2]*sa
+                    Z = -V[:, 0]*sa+V[:, 2]*ca
+                    Y = V[:, 1]*cp-Z*sp
+                    q = 1/(d+V[:, 1]*sp+Z*cp)
+                    mx, my = max(mx, float(np.abs(X*q).max())), max(my, float(np.abs(Y*q).max()))
+            v.k = min(r.w*.47/mx, r.h*.47/my)
+        x, y, z = V[:, 0], V[:, 1], V[:, 2]
+        if v.base:
+            ca, sa = math.cos(v.spin), math.sin(v.spin)
+            x, y = x*ca-y*sa, x*sa+y*ca
+        cy, sy, cp, sp = math.cos(v.yaw), math.sin(v.yaw), math.cos(v.pitch), math.sin(v.pitch)
+        X = x*cy+z*sy
+        Z = -x*sy+z*cy
+        P = np.column_stack([X, y*cp-Z*sp, y*sp+Z*cp])
+        q = v.k/(d+P[:, 2])
+        SX, SY = (r.centerx+P[:, 0]*q).tolist(), (r.centery-P[:, 1]*q).tolist()
+        zm = np.where(M.mask, P[M.idx, 2], 0).sum(1)/M.cnt
+        a, b, c = P[M.idx[:, 0]], P[M.idx[:, 1]], P[M.idx[:, 2]]
+        n = np.cross(b-a, c-a)
+        n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
+        sh = .5+.6*np.abs(n@np.array([LT[0], LT[1], -LT[2]]))
+        col = np.minimum(255, M.cols*sh[:, None]).astype(int)
+        s = self.screen
+        s.set_clip(r)
+        for k in np.argsort(-zm).tolist():
+            pts = [(SX[i], SY[i]) for i in M.faces[k]]
+            fc = (int(col[k][0]), int(col[k][1]), int(col[k][2]))
+            pygame.draw.polygon(s, fc, pts)
+            pygame.draw.polygon(s, (fc[0]*45//100, fc[1]*45//100, fc[2]*45//100), pts, 1)
+        s.set_clip(None)
+
+    def ht_draw(self, dt):
+        s, t = self.screen, now()
+        s.blit(self.ht_bg, (0, 0))
+        for v in self.ht_views:
+            if not v.drag:
+                v.yaw += dt*.6
+                v.pitch += (.55*math.sin(t/2.6+v.yaw*.2)-v.pitch)*min(1, dt*1.5)
+            if v.base:
+                v.spin += dt*.5
+            self.draw_model(v)
+        r = self.HT_RET
+        lit = int(t*2) % 2 == 0
+        s.fill((93, 255, 122) if lit else (15, 42, 24), r)
+        pygame.draw.rect(s, (93, 255, 122), r, 2)
+        tx(s, 'RETURN TO GAME', r.centerx, r.centery+7, (2, 3, 10) if lit else (93, 255, 122), 20, 'center')
+
+
     # ------------------------------------------------ frame + events
     def frame(self, dt):
         active = not self.paused and self.st in ('play', 'warp')
         self.audio.ambient(active, 1 if self.st == 'warp' else (self.th if self.fuel > 0 else 0))
         self.audio.siren(self.dmg > 50 and active)
         self.audio.fuel_tone(self.fuel <= 25 and active)
+        if self.ht:
+            self.ht_draw(dt)
+            return
         if active:
             self.update(dt)
         elif self.st in ('title', 'over', 'win'):
@@ -1699,8 +1953,10 @@ class Game:
     def panel_click(self):
         mx, my = self.mx, self.my
         if 416 <= my <= 448:
-            if 1206 <= mx <= 1456:
+            if 1206 <= mx <= 1326:
                 self.set_paused(not self.paused)
+            elif 1332 <= mx <= 1456:
+                self.ht_show()
             elif 1462 <= mx <= 1574:
                 raise SystemExit
             return
@@ -1725,10 +1981,13 @@ class Game:
                 self.msg, self.msgT = 'Not enough fuel to warp there ('+str(c)+'% needed).', 2.5
 
     def on_title_panel(self, x, y):
-        return x >= VW and ((456 <= y <= 482) or (416 <= y <= 448 and x >= 1462))
+        return x >= VW and ((456 <= y <= 482) or (416 <= y <= 448 and x >= 1332))
 
     def mouse_down(self):
         mx, my = self.mx, self.my
+        if self.ht:
+            self.ht_down(mx, my)
+            return
         if self.st == 'title':
             if self.on_title_panel(mx, my):
                 self.panel_click()
@@ -1747,6 +2006,9 @@ class Game:
 
     def touch_down(self, fid, x, y):
         self.mx, self.my = x, y
+        if self.ht:
+            self.ht_down(x, y)
+            return
         if self.st == 'title':
             if x < VW:
                 self.mode = 'touch'
@@ -1774,16 +2036,24 @@ class Game:
             self.tid, self.tst = fid, [x, y]
 
     def touch_move(self, fid, x, y):
+        if self.ht:
+            self.ht_move(x, y)
+            return
         if fid != self.tid:
             return
         f = lambda v: 0 if abs(v) < .08 else cl(v, -1, 1)
         self.TN = [f((x-self.tst[0])/110), f((y-self.tst[1])/110)]
 
     def touch_up(self, fid):
+        if self.ht:
+            self.ht_up()
+            return
         if fid == self.tid:
             self.tid, self.TN = None, [0.0, 0.0]
 
     def key_down(self, e):
+        if self.ht:
+            return
         k = e.key
         names = {pygame.K_LEFT: 'left', pygame.K_RIGHT: 'right', pygame.K_UP: 'up', pygame.K_DOWN: 'down', pygame.K_SPACE: 'space'}
         if k in names:
@@ -1847,11 +2117,14 @@ def main():
                     raise SystemExit
                 elif e.type == pygame.MOUSEMOTION and not getattr(e, 'touch', False):
                     game.mx, game.my = e.pos
+                    if game.ht:
+                        game.ht_move(*e.pos)
                 elif e.type == pygame.MOUSEBUTTONDOWN and e.button in (1, 2, 3) and not getattr(e, 'touch', False):
                     game.mx, game.my = e.pos
                     game.mouse_down()
                 elif e.type == pygame.MOUSEBUTTONUP and not getattr(e, 'touch', False):
                     game.mdown = False
+                    game.ht_up()
                 elif e.type == pygame.FINGERDOWN:
                     game.touch_down(e.finger_id, *to_logical(e.x, e.y))
                 elif e.type == pygame.FINGERMOTION:
@@ -1861,6 +2134,8 @@ def main():
                 elif e.type == pygame.KEYDOWN:
                     if e.key == pygame.K_F11:
                         pygame.display.toggle_fullscreen()
+                    elif e.key == pygame.K_ESCAPE and game.ht:
+                        game.ht_hide()
                     elif e.key == pygame.K_ESCAPE and screen.get_flags() & pygame.FULLSCREEN:
                         pygame.display.toggle_fullscreen()
                     else:
