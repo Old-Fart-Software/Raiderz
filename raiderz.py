@@ -87,6 +87,8 @@ def hexc(c):
 class Model:
     def __init__(self, s, r):
         self.v, self.f, self.s, self.r = [], [], s, r
+        # per face index: g = (ring, segment) on round hulls, p = part tag, d = detail lines (see hawk_detail)
+        self.g, self.p, self.d = {}, {}, {}
 
     def finish(self):
         self.V = np.array(self.v, float)*self.s
@@ -138,9 +140,12 @@ def ell(M, cx, cy, cz, rx, ry, L, seg, rg, pw, cf):
     V = lambda i, j: b+1+(i-1)*seg+(j % seg)
     T = b+1+(rg-1)*seg
     for j in range(seg):
+        M.g[len(M.f)] = (0, j)
         M.f.append(([b, V(1, j+1), V(1, j)], hexc(cf(0, j))))
+        M.g[len(M.f)] = (rg-1, j)
         M.f.append(([T, V(rg-1, j), V(rg-1, j+1)], hexc(cf(rg-1, j))))
         for i in range(1, rg-1):
+            M.g[len(M.f)] = (i, j)
             M.f.append(([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], hexc(cf(i, j))))
 
 
@@ -156,14 +161,315 @@ def lathe(M, cx, cy, cz, rx, ry, pr, seg, cf):
     V = lambda i, j: b+1+(i-1)*seg+(j % seg)
     T = b+1+(n-2)*seg
     for j in range(seg):
+        M.g[len(M.f)] = (0, j)
         M.f.append(([b, V(1, j+1), V(1, j)], hexc(cf(0, j))))
+        M.g[len(M.f)] = (n-2, j)
         M.f.append(([T, V(n-2, j), V(n-2, j+1)], hexc(cf(n-2, j))))
         for i in range(1, n-2):
+            M.g[len(M.f)] = (i, j)
             M.f.append(([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], hexc(cf(i, j))))
 
 
 # original pod length, a tube with pointed ends
 POD = [(-2.4, 0), (-2, .55), (-1.6, .85), (-1.2, 1), (.8, 1), (1.1, 1), (1.6, .85), (2, .55), (2.4, 0)]
+
+
+def hs(a, b):
+    """Repeatable pseudo-random 0..1 from two numbers."""
+    n = math.sin(a*127.1+b*311.7)*43758.5453
+    return n-math.floor(n)
+
+
+def mixc(a, b, t):
+    return tuple(round(a[i]+(b[i]-a[i])*t) for i in range(3))
+
+
+# Panel detail drawn over a model's faces. M.d[face] lists lines drawn across it: (u0, v0, u1, v1, rgb, width), where u runs
+# around a hull ring and v along it toward the nose or the rim (0..1 over the face), or (a, b, rgb, width) between two of the
+# model's extra, face-less vertices a and b, for markings that must keep their shape; widths are model units.
+DPG, DPB = (124, 130, 140), (20, 22, 26)
+
+
+# a small line font for painted signs: each glyph is a list of polylines [x0, y0, x1, y1, ...] on a grid with the
+# baseline at y 0, x-height 4, capitals 6 and descenders to -2
+FONT = {"a":[[4,4,4,0],[4,3,3,4,1,4,0,3,0,1,1,0,3,0,4,1]],"c":[[4,3,3,4,1,4,0,3,0,1,1,0,3,0,4,1]],
+        "d":[[4,6,4,0],[4,3,3,4,1,4,0,3,0,1,1,0,3,0,4,1]],"e":[[0,2,4,2,4,3,3,4,1,4,0,3,0,1,1,0,3,0,4,1]],"f":[[3,6,2,6,1,5,1,0],[0,4,3,4]],
+        "g":[[4,4,4,-1,3,-2,1,-2,0,-1],[4,3,3,4,1,4,0,3,0,1,1,0,3,0,4,1]],"h":[[0,6,0,0],[0,3,1,4,3,4,4,3,4,0]],"i":[[.5,4,.5,0],[.5,5.5,.5,6]],
+        "l":[[.5,6,.5,0]],"n":[[0,4,0,0],[0,3,1,4,3,4,4,3,4,0]],"o":[[1,0,0,1,0,3,1,4,3,4,4,3,4,1,3,0,1,0]],
+        "p":[[0,4,0,-2],[0,3,1,4,3,4,4,3,4,1,3,0,1,0,0,1]],"r":[[0,4,0,0],[0,3,1,4,3,4]],"s":[[4,3,3,4,1,4,0,3,1,2,3,2,4,1,3,0,1,0,0,1]],
+        "t":[[1,6,1,1,2,0,3,0],[0,4,3,4]],"u":[[0,4,0,1,1,0,3,0,4,1],[4,4,4,0]],"w":[[0,4,1,0,2,3,3,0,4,4]],"y":[[0,4,2,0],[4,4,1,-2,0,-2]],
+        "E":[[4,6,0,6,0,0,4,0],[0,3,3,3]],"F":[[4,6,0,6,0,0],[0,3,3,3]],"W":[[0,6,1,0,2.5,4,4,0,5,6]],":":[[.5,4,.5,3.5],[.5,0,.5,.5]],
+        "'":[[.5,6,.5,4.5]],"!":[[.5,6,.5,2],[.5,.5,.5,0]],"-":[[0,2.5,3,2.5]]}
+
+
+def d_line(M, k, u0, v0, u1, v1, c, w):
+    M.d.setdefault(k, []).append((u0, v0, u1, v1, c, w))
+
+
+def d_pipe(M, k, u0, v0, u1, v1):
+    """A gray pipe in a black casing."""
+    d_line(M, k, u0, v0, u1, v1, DPB, .1)
+    d_line(M, k, u0, v0, u1, v1, DPG, .055)
+
+
+def d_seam(M, k, u0, v0, u1, v1, c=DPB):
+    d_line(M, k, u0, v0, u1, v1, c, .03)
+
+
+def d_hatch(M, k, u0, v0, u1, v1, c=DPB):
+    d_seam(M, k, u0, v0, u1, v0, c); d_seam(M, k, u1, v0, u1, v1, c)
+    d_seam(M, k, u1, v1, u0, v1, c); d_seam(M, k, u0, v1, u0, v0, c)
+
+
+def d_mark(M, k, p, q, c, w, sd=0):
+    """A model-space line from p to q on face k; its ends become extra vertices of M. sd = 1 or -1 draws it only when the face
+    is seen from that side of its normal (for single-sheet wings), 0 from both."""
+    i = len(M.v)
+    M.v.extend([list(p), list(q)])
+    M.d.setdefault(k, []).append((i, i+1, c, w, sd) if sd else (i, i+1, c, w))
+
+
+def f_norm(M, k):
+    a, b, e = (M.v[i] for i in M.f[k][0][:3])
+    u = [b[n]-a[n] for n in range(3)]
+    v = [e[n]-a[n] for n in range(3)]
+    return [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]]
+
+
+def on_plane(M, k, x, z):
+    a, n = M.v[M.f[k][0][0]], f_norm(M, k)
+    return [x, a[1]-(n[0]*(x-a[0])+n[2]*(z-a[2]))/n[1], z]
+
+
+def f_size(M, k):
+    """A face's size in model units along u and along v, so round things stay round on stretched faces."""
+    ii = M.f[k][0]
+    a, b, d = M.v[ii[0]], M.v[ii[1]], M.v[ii[3]]
+    return math.dist(a, b), math.dist(a, d)
+
+
+def d_round(M, k, u, v, r, c=DPB):
+    """A round hatch, radius r."""
+    lu, lv = f_size(M, k)
+    for n in range(12):
+        a0, a1 = n/12*6.2832, (n+1)/12*6.2832
+        d_line(M, k, u+r*math.cos(a0)/lu, v+r*math.sin(a0)/lv, u+r*math.cos(a1)/lu, v+r*math.sin(a1)/lv, c, .03)
+
+
+def d_square(M, k, u, v, h, c=DPB):
+    """A square hatch, half-side h."""
+    lu, lv = f_size(M, k)
+    d_hatch(M, k, u-h/lu, v-h/lv, u+h/lu, v+h/lv, c)
+
+
+def d_burn(M, k, u, v, w):
+    """A laser burn: a scorched halo, a black core and a few splash streaks (very short wide lines draw as dots)."""
+    lu, lv = f_size(M, k)
+    d_line(M, k, u, v, u+.004, v, mixc(w, (48, 38, 30), .45), .26)
+    d_line(M, k, u, v, u+.004, v, (22, 18, 16), .11)
+    for n in range(5):
+        a, ln = hs(k, 80+n)*6.283, .12+.12*hs(k, 90+n)
+        d_line(M, k, u, v, u+math.cos(a)*ln/lu, v+math.sin(a)*ln/lv, mixc(w, (22, 18, 16), .6), .025)
+
+
+def d_smudge(M, k, u, v, w):
+    """A soft dark smudge: a few short, wide, faint strokes."""
+    lu, lv = f_size(M, k)
+    c = mixc(w, (40, 40, 44), .22)
+    for n in range(3):
+        a, ln = hs(k, 100+n)*6.283, .08+.1*hs(k, 110+n)
+        d_line(M, k, u, v, u+math.cos(a)*ln/lu, v+math.sin(a)*ln/lv, c, .18+.1*hs(k, 120+n))
+
+
+def z_mark(M, k, C, A, B, R, sd):
+    """A red Z in a yellow ring on face k: centre C, letter rightward A and upward B (unit, in the face's plane), radius R;
+    sd as for d_mark."""
+    def P(a, b):
+        return [C[n]+A[n]*a+B[n]*b for n in range(3)]
+    for c, w in ((DPB, .12), ((236, 190, 40), .07)):
+        for n in range(16):
+            a0, a1 = n/16*6.2832, (n+1)/16*6.2832
+            d_mark(M, k, P(R*math.cos(a0), R*math.sin(a0)), P(R*math.cos(a1), R*math.sin(a1)), c, w, sd)
+    h = R*.48
+    Z = [(-h, h), (h, h), (-h, -h), (h, -h)]
+    for n in range(3):
+        d_mark(M, k, P(*Z[n]), P(*Z[n+1]), (200, 40, 36), .09, sd)
+
+
+def hawk_detail(M):
+    """Gray and black piping on the Hawk's white hull, and weathered paint."""
+    GR = (88, 80, 66)
+    for k, (ii, c) in enumerate(M.f):
+        lt = sum(c)/3
+        if c[0] == 255 and c[1] == 160:  # engine glow stays clean
+            continue
+        # grime: patchy, heavier toward the engines; now and then a newer, cleaner panel
+        zc = sum(M.v[i][2] for i in ii)/len(ii)
+        aft = cl((1.5-zc)/7, 0, 1)
+        if hs(k, 2) < .12:
+            w = mixc(c, (255, 255, 255), .05)
+        else:
+            w = mixc(c, GR, (.04+.12*hs(k, 1)+.1*aft)*(1 if lt > 170 else .5))
+        M.f[k] = (ii, w)
+        if k not in M.g or len(ii) < 4:
+            continue
+        i, j = M.g[k]
+        part = M.p.get(k)
+        if part == 'n':  # nose
+            if lt < 170:
+                if c[2] > c[0]:  # canopy frame
+                    if j > 2:
+                        d_line(M, k, 0, 0, 0, 1, DPG, .04)
+                    if i == 5:
+                        d_line(M, k, 0, 0, 1, 0, DPG, .04)
+            else:
+                if i == 3:
+                    d_pipe(M, k, 0, .5, 1, .5)  # a pipe belt around the hull
+                if i == 2:
+                    d_seam(M, k, 0, .35, 1, .35)  # panel seam just ahead of the orange band
+                if j in (0, 5, 8, 9) and i >= 2:
+                    d_pipe(M, k, .5, 0, .5, 1)  # conduits along the sides and the belly
+                if j in (1, 4) and i == 2:
+                    d_hatch(M, k, .22, .25, .78, .7)  # access hatches
+                if j in (7, 10) and i == 4:  # belly vent grilles
+                    for v in (.3, .45, .6):
+                        d_seam(M, k, .25, v, .75, v)
+        elif part:  # pods: jo faces outboard, jh away from the spine
+            x, y = part
+            jo = (0 if y > 0 else 7) if x > 0 else (3 if y > 0 else 4)
+            jh = (1 if y > 0 else 6) if x > 0 else (2 if y > 0 else 5)
+            if i == 3:
+                d_pipe(M, k, 0, .12, 1, .12); d_pipe(M, k, 0, .88, 1, .88); d_seam(M, k, 0, .5, 1, .5)
+            if j == jo and 2 <= i <= 5:
+                d_pipe(M, k, .5, 0, .5, 1)
+            if j == jh and i == 3:
+                d_hatch(M, k, .2, .25, .8, .4); d_hatch(M, k, .2, .6, .8, .72)
+        if lt < 170:
+            continue
+        # wear: a soot streak trailing aft, and chipped paint showing the metal under it
+        if hs(k, 3) < .45:
+            u, v0 = .15+.7*hs(k, 4), .5+.5*hs(k, 5)
+            d_line(M, k, u, v0, u+.06*(hs(k, 6)-.5), max(0, v0-.35-.5*hs(k, 7)), mixc(w, GR, .35), .045)
+        for n in range(3):
+            if hs(k, 10+n) < .3:
+                u, v, a, ln = .15+.7*hs(k, 20+n), .15+.7*hs(k, 30+n), hs(k, 40+n)*6.283, .05+.05*hs(k, 50+n)
+                d_line(M, k, u-math.cos(a)*ln, v-math.sin(a)*ln, u+math.cos(a)*ln, v+math.sin(a)*ln, mixc(w, (96, 100, 108), .6), .03)
+
+
+def raider_detail(M, w0):
+    """Light gray panel lines (black barely shows on the Raider's dark hull), hatches, vents and pipes,
+    and a red Z in a yellow ring on each wing, above and below; w0 = first wing face."""
+    LG = (112, 120, 134)
+    for k, (ii, _) in enumerate(M.f):
+        if k not in M.g or len(ii) < 4:
+            continue
+        i, j = M.g[k]
+        part = M.p.get(k)
+        if part == 'top':
+            if i == 2:
+                d_seam(M, k, 0, .5, 1, .5, LG)  # a ring of panel seams
+            if i == 3 and j % 4 == 2:
+                d_hatch(M, k, .2, .25, .8, .75, LG)  # access hatches
+            if i == 2 and j in (11, 12):  # vents on the rear deck
+                for v in (.25, .45, .65):
+                    d_line(M, k, .2, v, .8, v, LG, .03)
+        elif part == 'rim':
+            d_pipe(M, k, 0, .5, 1, .5)  # a pipe around the hull's edge
+        elif isinstance(part, float) and i == 2:  # engines
+            for v in (.25, .5, .75):
+                d_seam(M, k, 0, v, 1, v, LG)
+            if j == (0 if part > 0 else 3):
+                d_pipe(M, k, .5, 0, .5, 1)
+    for s_ in (0, 1):
+        t, x = w0+s_, -2.33 if s_ else 2.33
+        d_seam(M, t, .85, .6, .85, 1, LG); d_seam(M, t, .14, .62, .14, 1, LG); d_seam(M, t, 0, .62, .14, .62, LG)  # slat and flap lines
+        z_mark(M, t, on_plane(M, t, x, -.25), [1, 0, 0], [0, 0, 1], .38, 0)
+        z_mark(M, w0+4+s_, on_plane(M, w0+4+s_, x, -.25), [-1, 0, 0], [0, 0, 1], .38, 0)
+
+
+def striker_detail(M):
+    """Jet-fighter wing panels (slats, flaps, ailerons, access panels), round and square hatches and seams on the body, the red
+    Z in a yellow ring on the white wing stripes (on top of the upper wings, under the lower ones), and battle wear: patchy
+    grime, streaks, soft smudges and laser burns. Wing faces are tagged ('w', segment 0..2 from the root, angle): u runs out
+    along the span, v back from the leading edge."""
+    GR = (70, 66, 60)
+    for k, (ii, c) in enumerate(M.f):
+        lt = sum(c)/3
+        if c[0] == 255:  # exhaust glow stays clean
+            continue
+        zc = sum(M.v[i][2] for i in ii)/len(ii)
+        aft = cl(-zc/5, 0, 1)
+        w = mixc(c, (255, 255, 255), .05) if hs(k, 2) < .1 else mixc(c, GR, (.05+.12*hs(k, 1)+.1*aft)*(1 if lt > 170 else .6))
+        M.f[k] = (ii, w)
+        part = M.p.get(k)
+        if not (part == 'body' or part and part[0] == 'w') or len(ii) < 4:
+            continue
+        if hs(k, 3) < .3:
+            d_smudge(M, k, .3+.4*hs(k, 5), .3+.4*hs(k, 6), w)
+        if part == 'body':
+            i, j = M.g[k]
+            if i == 2:
+                for v in (.15, .42, .82):
+                    d_seam(M, k, 0, v, 1, v)  # panel seams
+                if j == 2:  # hatches on top
+                    d_round(M, k, .5, .28, .14); d_square(M, k, .5, .55, .13); d_round(M, k, .5, .7, .1)
+                if j in (0, 4):  # sides
+                    u, q = (.55, .2) if j else (.45, .8)
+                    d_square(M, k, u, .3, .1); d_square(M, k, u, .6, .12); d_round(M, k, u, .72, .08); d_pipe(M, k, q, 0, q, 1)
+                if j == 7:  # belly
+                    d_square(M, k, .5, .3, .15); d_round(M, k, .5, .6, .15)
+            if i == 5 and j in (2, 7):
+                d_seam(M, k, 0, .5, 1, .5)
+        else:
+            d_seam(M, k, 0, .1, 1, .1)  # leading-edge slat
+            if part[1] == 0:  # flap, access panels
+                d_seam(M, k, .15, .78, 1, .78); d_seam(M, k, .15, .78, .15, 1)
+                d_hatch(M, k, .3, .35, .6, .55); d_hatch(M, k, .7, .3, .88, .42); d_round(M, k, .45, .66, .06)
+            if part[1] == 1:  # flap and aileron
+                d_seam(M, k, 0, .78, 1, .78); d_seam(M, k, .45, .78, .45, 1)
+                a = part[2]*math.pi/180
+                dx, dy, km = math.cos(a), math.sin(a), 2.75
+                lz, tz = -.2+(km-.6)/3.8*1.4, -3.7+(km-.6)/3.8*3.9
+                n = f_norm(M, k)
+                D = [-dy, dx, 0]
+                if D[1]*dy < 0:  # the wing's upper side on top wings, its lower side on bottom wings
+                    D = [-t for t in D]
+                z_mark(M, k, [dx*km, dy*km, (lz+tz)/2], [D[1], -D[0], 0], [0, 0, 1], .42, 1 if n[0]*D[0]+n[1]*D[1] > 0 else -1)
+            if hs(k, 9) < .6:  # streak back
+                u, v0 = .2+.6*hs(k, 11), .15+.3*hs(k, 12)
+                d_line(M, k, u, v0, u, min(.95, v0+.3+.3*hs(k, 13)), mixc(w, GR, .3), .04)
+            if lt > 170:  # chipped paint
+                for m in range(3):
+                    if hs(k, 20+m) < .35:
+                        u, v, a, ln = .15+.7*hs(k, 30+m), .15+.7*hs(k, 40+m), hs(k, 50+m)*6.283, .04+.04*hs(k, 60+m)
+                        d_line(M, k, u-math.cos(a)*ln, v-math.sin(a)*ln, u+math.cos(a)*ln, v+math.sin(a)*ln, mixc(w, (96, 100, 108), .6), .03)
+        if hs(k, 4) < .16:
+            d_burn(M, k, .3+.4*hs(k, 7), .3+.4*hs(k, 8), w)
+
+
+def draw_deco(surf, dk, ii, X, Y, sh, k, fc, vs):
+    """Draw a face's detail lines over it, shaded like the face: ii = its vertices, X, Y = the model's projected vertices,
+    k = pixels per model unit, vs = the side of the face's normal it is seen from. Thin or distant lines fade into the face colour."""
+    al = min(1.0, (k-7)/7)
+    if al <= 0:
+        return
+    a, b, c, d = ii
+
+    def at(u, v):
+        return (X[a]*(1-u)*(1-v)+X[b]*u*(1-v)+X[c]*u*v+X[d]*(1-u)*v, Y[a]*(1-u)*(1-v)+Y[b]*u*(1-v)+Y[c]*u*v+Y[d]*(1-u)*v)
+    for e in dk:
+        if len(e) < 6:
+            if len(e) == 5 and e[4] != vs:
+                continue
+            p, q, cc, lw = (X[e[0]], Y[e[0]]), (X[e[1]], Y[e[1]]), e[2], e[3]*k
+        else:
+            p, q, cc, lw = at(e[0], e[1]), at(e[2], e[3]), e[4], e[5]*k
+        t = al*min(1.0, lw)
+        col = tuple(int(fc[n]+(min(255, cc[n]*sh)-fc[n])*t) for n in range(3))
+        wd = max(1, round(lw))
+        if wd >= 3:  # round ends, as in the browser; a very short wide line is a dot
+            pygame.draw.circle(surf, col, p, wd/2); pygame.draw.circle(surf, col, q, wd/2)
+        pygame.draw.line(surf, col, p, q, wd)
 
 
 def oval(M, cz, rx, rz, h, lo, seg, rr, cf, tp=0.0):
@@ -181,60 +487,76 @@ def oval(M, cz, rx, rz, h, lo, seg, rr, cf, tp=0.0):
     M.v.append([0, lo, cz])
     V = lambda i, j: b+1+i*seg+(j % seg)
     n = len(rr)
+    def add(ii, kind, i, j):  # each face carries its kind and grid position
+        M.p[len(M.f)], M.g[len(M.f)] = kind, (i, j)
+        M.f.append((ii, hexc(cf(kind, i, j))))
     for j in range(seg):
-        M.f.append(([b, V(0, j), V(0, j+1)], hexc(cf('top', 0, j))))
+        add([b, V(0, j), V(0, j+1)], 'top', 0, j)
         for i in range(n-1):
-            M.f.append(([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], hexc(cf('top', i+1, j))))
-        M.f.append(([V(n-1, j), V(n-1, j+1), B+(j+1) % seg, B+j], hexc(cf('rim', 0, j))))
-        M.f.append(([B+seg, B+(j+1) % seg, B+j], hexc(cf('bot', 0, j))))
+            add([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], 'top', i+1, j)
+        add([V(n-1, j), V(n-1, j+1), B+(j+1) % seg, B+j], 'rim', 0, j)
+        add([B+seg, B+(j+1) % seg, B+j], 'bot', 0, j)
 
 
 def build_models():
     HK = Model(14, 85)  # modular spine freighter-fighter: football nose, round pods
     ell(HK, 0, .2, 3.9, 1.05, .62, 2.5, 12, 7, .8,
         lambda i, j: '#e07a1a' if i == 1 else '#2f6aa8' if 4 <= i <= 5 and 2 <= j <= 4 else '#c4c8d0' if 7 <= j <= 11 else '#e9eaee')
-    box(HK, 0, 0, -1.2, .35, .35, 3.4, '#8f96a2'); box(HK, 0, 0, .6, 1.3, .12, .12, '#6f7682')
+    HK.p.update((k, 'n') for k in range(len(HK.f)))
+    lathe(HK, 0, 0, -1.2, .35, .35, [(-3.4, 0), (-3.4, 1), (-1.1, 1), (1.1, 1), (3.4, 1), (3.4, 0)], 12, lambda i, j: '#8f96a2')  # round tubular spine
+    box(HK, 0, 0, .6, 1.3, .12, .12, '#6f7682')
     box(HK, 0, 0, -2.6, 1.3, .12, .12, '#6f7682')
     for x in (-1.2, 1.2):
         for z in (.6, -2.6):
             box(HK, x, 0, z, .09, .55, .09, '#6f7682')
         for y in (-.75, .75):
+            a = len(HK.f)
             lathe(HK, x, y, -1, .5, .5, POD, 8, lambda i, j: '#e07a1a' if i == 4 else '#d8dade')
-    box(HK, 0, 0, -5, .9, .9, .7, '#5d636e')
-    for x in (-.5, .5):
-        box(HK, x, 0, -5.8, .28, .28, .2, '#ffa04a')
+            HK.p.update((k, (x, y)) for k in range(a, len(HK.f)))
+    # two bell-shaped rocket engines on a thrust frame, glowing inside the bells:
+    # profile from the bell's inner glow, out to its rim, in to the throat and up the chamber
+    bell = [(-.55, 0), (-1.05, 1), (-.85, .86), (-.6, .66), (-.4, .5), (-.22, .4), (-.1, .46), (.35, .56), (.55, .4), (.65, 0)]
+    for x in (-.62, .62):
+        lathe(HK, x, 0, -5, .55, .55, bell, 10, lambda i, j: '#ffa04a' if i == 0 else ('#555b66' if j % 2 else '#5d636e') if i <= 4
+              else '#8f96a2' if i == 5 else '#6f7682')
+    box(HK, 0, 0, -4.6, .62, .1, .1, '#6f7682')
+    hawk_detail(HK)
 
     RD = Model(16, 75)  # oval raider: flat bottom, rounded top, canopy near the nose
-    oval(RD, 1, 2.5, 4.4, .95, -.35, 16, [.3, .55, .75, .9, 1],
+    oval(RD, 1, 1.8, 4.4, .95, -.35, 16, [.3, .55, .75, .9, 1],
          lambda k, i, j: '#2c313c' if k == 'bot' else '#59606f' if k == 'rim'
          else '#b8352c' if i >= 4 and j in (0, 8) else '#4a5262' if j % 2 else '#3b424f', .3)
     ell(RD, 0, .62, 4.0, .55, .4, 1.0, 10, 5, .6, lambda i, j: '#6fb4e8' if i >= 3 else '#2f6aa8')
     # two raised, level engine sections: from behind the canopy to just past the back edge, glowing at the rear
     nac = [(-3.3, 0), (-3.3, .85), (-3.1, 1), (2.7, 1), (3.1, .65), (3.3, 0)]
     for x in (-.85, .85):
-        b = len(RD.v)
+        b, a = len(RD.v), len(RD.f)
         lathe(RD, x, 0, -.65, .42, .4, nac, 8, lambda i, j: '#ff6a1a' if i == 0 else '#454b57' if j % 2 else '#3a3f4a')
+        RD.p.update((k, x) for k in range(a, len(RD.f)))
         for k in range(b, len(RD.v)):
             RD.v[k][1] += .85
         box(RD, x, .32, -2.5, .1, .24, .6, '#3a3f4a')
     # four thin missile pods slung under the flat bottom, two each side of the cockpit line
     msl = [(-1.3, 0), (-1.3, .8), (-1.2, 1), (.9, 1), (1.15, .6), (1.3, 0)]
-    for x in (-1.05, -.6, .6, 1.05):
+    for x in (-.75, -.42, .42, .75):
         lathe(RD, x, -.47, 3.0, .13, .13, msl, 6, lambda i, j: '#b8352c' if i >= 4 else '#7a818c' if j % 2 else '#8a919c')
     # short, stubby forward-swept wings: root from the rear to near mid-ship, tips swept forward, red wingtips
-    W = [(.95, -3.25, .11), (2.2, .8, .11), (4, 1, .06), (4, -.4, .06)]
+    W = [(.25, -3.25, .11), (1.5, .8, .11), (3.3, 1, .06), (3.3, -.4, .06)]
     up = [[x, -.17+t, z] for x, z, t in W]
     dn = [[x, -.17-t, z] for x, z, t in W]
     L = lambda a, b: [a[k]+(b[k]-a[k])*.82 for k in range(3)]
     m1, m0 = L(up[1], up[2]), L(up[0], up[3])
+    w0 = len(RD.f)
     mir(RD, [up[0], up[1], m1, m0], '#454c5b'); mir(RD, [m1, up[2], up[3], m0], '#b8352c'); mir(RD, dn, '#2c313c')
     mir(RD, [up[1], up[2], dn[2], dn[1]], '#59606f'); mir(RD, [up[0], up[3], dn[3], dn[0]], '#59606f')
     mir(RD, [up[2], up[3], dn[3], dn[2]], '#b8352c')
+    raider_detail(RD, w0)
 
     XW = Model(15, 70)  # forward-swept X-wing fighter
     # tubular fuselage with a pointed nose and a red band, plus a raised bubble canopy
     lathe(XW, 0, 0, 0, .72, .6, [(-4, 0), (-4, .85), (-3.8, 1), (1.85, 1), (2.15, 1), (3.2, .82), (4.4, .45), (5.4, 0)], 10,
           lambda i, j: '#c0322b' if i == 4 else ('#8c9aa9' if j % 2 else '#6d7b8a') if i >= 5 else ('#7b8a99' if j % 2 else '#717f8e'))
+    XW.p.update((k, 'body') for k in range(len(XW.f)))
     ell(XW, 0, .46, 2.68, .38, .44, 1.15, 10, 6, .6, lambda i, j: '#6fb4e8' if i >= 4 else '#2f6fa5')
     xms = [(-1.1, 0), (-1.1, .8), (-1, 1), (.6, 1), (.85, .6), (1.1, 0)]  # wingtip missile
     lathe(XW, 0, 0, 0, .58, .5, [(-4.75, 0), (-4.75, .72), (-4.82, 1), (-3.95, 1), (-3.95, 0)], 12,
@@ -245,29 +567,146 @@ def build_models():
         lz = lambda k: -.2+(k-.6)/3.8*1.4
         tz = lambda k: -3.7+(k-.6)/3.8*3.9
 
-        def sg(k0, k1, c):
+        def sg(k0, k1, c, n):
+            XW.p[len(XW.f)] = ('w', n, a)
             poly(XW, [w(k0, lz(k0)), w(k1, lz(k1)), w(k1, tz(k1)), w(k0, tz(k0))], c)
-        sg(.6, 2, '#6b7886' if i % 2 else '#8794a3'); sg(2, 3.5, '#e8e8ee'); sg(3.5, 4.4, '#e3b418')
+        sg(.6, 2, '#6b7886' if i % 2 else '#8794a3', 0); sg(2, 3.5, '#e8e8ee', 1); sg(3.5, 4.4, '#e3b418', 2)
         box(XW, dx*4.5, dy*4.5, 1.35, .07, .07, 1.15, '#5d636e')
         lathe(XW, dx*4.68, dy*4.68, 2.0, .14, .14, xms, 6, lambda i, j: '#c0322b' if i >= 4 else '#d8dade')
+    striker_detail(XW)
 
+    # The space station: a globe hub on a tubular axle, tubular inner and outer rings joined by tubular struts, all panelled,
+    # and signs painted round the outside of the outer ring
     SBM = Model(11, 0)
+    WIN = (255, 211, 74)
 
-    def ring(R, t, w, N, c1, c2):
-        P = lambda r, z, a: [math.cos(a)*r, math.sin(a)*r, z]
+    def torus(M, R, rr, rz, N, cf):
+        """A ring of tube round the z axis: radius R, tube half-thickness rr across and rz along z, N sections round, 8 facets
+        round the tube with facet 0 centred on the outside; returns F[i][j] = face index. On a face u runs round the ring,
+        v round the tube."""
+        b = len(M.v)
         for i in range(N):
-            a0, a1 = i/N*6.2832, (i+1)/N*6.2832
-            c = c1 if i % 2 else c2
-            poly(SBM, [P(R+t, -w, a0), P(R+t, -w, a1), P(R+t, w, a1), P(R+t, w, a0)], c)
-            poly(SBM, [P(R-t, -w, a0), P(R-t, -w, a1), P(R-t, w, a1), P(R-t, w, a0)], '#7e8591')
-            poly(SBM, [P(R-t, w, a0), P(R-t, w, a1), P(R+t, w, a1), P(R+t, w, a0)], c)
-            poly(SBM, [P(R-t, -w, a0), P(R-t, -w, a1), P(R+t, -w, a1), P(R+t, -w, a0)], c)
-            if i % 2 == 0:
-                poly(SBM, [P(R+t+.02, -w*.3, a0+.03), P(R+t+.02, -w*.3, a1-.03),
-                           P(R+t+.02, w*.3, a1-.03), P(R+t+.02, w*.3, a0+.03)], '#ffd34a')
-    ring(8, .5, 1.1, 28, '#d9dce2', '#a9aeb9'); ring(5, .4, .8, 24, '#c5c9d1', '#9096a2')
-    box(SBM, 0, 0, 0, 1.3, 1.3, 1.6, '#b9bec8'); box(SBM, 0, 0, 0, .35, .35, 3.6, '#8a909c')
-    box(SBM, 0, 0, 0, 8, .18, .18, '#868d99'); box(SBM, 0, 0, 0, .18, 8, .18, '#868d99')
+            t = i/N*6.2832
+            for j in range(8):
+                p = (j-.5)/8*6.2832
+                r = R+rr*math.cos(p)
+                M.v.append([r*math.cos(t), r*math.sin(t), rz*math.sin(p)])
+        V = lambda i, j: b+(i % N)*8+(j % 8)
+        F = []
+        for i in range(N):
+            F.append([])
+            for j in range(8):
+                F[i].append(len(M.f))
+                M.g[len(M.f)] = (i, j)
+                M.f.append(([V(i, j), V(i+1, j), V(i+1, j+1), V(i, j+1)], hexc(cf(i, j))))
+        return F
+
+    def ring_detail(M, F, N, sec):
+        """Section joints, lit windows, seams, hatches and docking ports, with trim lines along the outside band;
+        sec = facets per section."""
+        for i in range(N):
+            for j in range(8):
+                k, q = F[i][j], i % sec
+                if j == 0:
+                    d_seam(M, k, 0, .12, 1, .12); d_seam(M, k, 0, .88, 1, .88)
+                elif q == 0:
+                    d_pipe(M, k, .5, 0, .5, 1)
+                else:
+                    if j in (1, 7):
+                        d_line(M, k, .25, .5, .4, .5, WIN, .12); d_line(M, k, .6, .5, .75, .5, WIN, .12)
+                    if j in (2, 6):
+                        if q == 2:
+                            d_square(M, k, .5, .5, .18)
+                        else:
+                            d_seam(M, k, 0, .5, 1, .5)
+                    if j == 4:
+                        if q == sec >> 1:
+                            d_round(M, k, .5, .5, .18)
+                        else:
+                            d_seam(M, k, 0, .5, 1, .5)
+
+    def ring_text(M, F, N, R, rr, text, tc, col):
+        """text painted along the outside band of a torus (F, N sections, radius R, tube rr), centred at angle tc, upright
+        along z and reading left to right from outside; strokes are split where they cross from one facet to the next."""
+        sc, Rf, dt = .09, R+rr*math.cos(.3927), 6.2832/N
+
+        def adv(ch):
+            return 3 if ch == ' ' else max(pl[n] for pl in FONT.get(ch, [[0]]) for n in range(0, len(pl), 2))+1.5
+        W = sum(adv(ch) for ch in text)
+
+        def th(s):
+            return tc+(W/2-s)*sc/Rf
+
+        def at(s, y, i):
+            t0 = i*dt
+            t1, fr = t0+dt, (th(s)-t0)/dt
+            return [Rf*(math.cos(t0)*(1-fr)+math.cos(t1)*fr), Rf*(math.sin(t0)*(1-fr)+math.sin(t1)*fr), (y-2)*sc]
+
+        def seg(s0, y0, s1, y1):
+            a, b = th(s0)/dt, th(s1)/dt
+            cuts = [0, 1]+[(k-a)/(b-a) for k in range(math.ceil(min(a, b)), math.ceil(max(a, b))) if k < max(a, b)]
+            cuts.sort()
+            for c0, c1 in zip(cuts, cuts[1:]):
+                if c1-c0 < 1e-6:
+                    continue
+                i = math.floor(th(s0+(s1-s0)*(c0+c1)/2)/dt)
+                k = F[i % N][0]
+                nn, tm = f_norm(M, k), (i+.5)*dt
+                P = lambda c: at(s0+(s1-s0)*c, y0+(y1-y0)*c, i)
+                d_mark(M, k, P(c0), P(c1), col, .07, 1 if nn[0]*math.cos(tm)+nn[1]*math.sin(tm) > 0 else -1)
+        x = 0
+        for ch in text:
+            for pl in FONT.get(ch, []):
+                for n in range(0, len(pl)-3, 2):
+                    seg(x+pl[n], pl[n+1], x+pl[n+2], pl[n+3])
+            x += adv(ch)
+
+    def strut(M, ax, pr, r, cf):
+        """A lathe-turned tube along z, turned to lie along x (ax 0) or y (ax 1); returns its first face."""
+        b, a = len(M.v), len(M.f)
+        lathe(M, 0, 0, 0, r, r, pr, 8, cf)
+        for k in range(b, len(M.v)):
+            x, y, z = M.v[k]
+            M.v[k] = [x, z, -y] if ax else [z, y, -x]
+        return a
+
+    Fo = torus(SBM, 8, .55, 1.1, 40, lambda i, j: '#7e8591' if j == 4 else '#d9dce2' if (i//5) % 2 else '#c3c7cf')
+    Fi = torus(SBM, 5, .45, .75, 32, lambda i, j: '#7e8591' if j == 4 else '#c5c9d1' if (i//4) % 2 else '#aeb3bd')
+    ring_detail(SBM, Fo, 40, 5); ring_detail(SBM, Fi, 32, 4)
+    ring_text(SBM, Fo, 40, 8, .55, "Earth Federation: We're the good guys!", math.pi/2, (28, 44, 104))
+    ring_text(SBM, Fo, 40, 8, .55, "Free coffee with a fill-up", math.pi*1.5, (150, 36, 30))
+    # the globe hub, panelled with latitude seams, hatches and a belt of lit windows round its equator
+    g0 = len(SBM.f)
+    lathe(SBM, 0, 0, 0, 1.8, 1.8, [(-1.8*math.cos(k*math.pi/10), math.sin(k*math.pi/10)) for k in range(11)], 16,
+          lambda i, j: '#b9bec8' if (i+j) % 2 else '#aab0bb')
+    for k in range(g0, len(SBM.f)):
+        if len(SBM.f[k][0]) < 4:
+            continue
+        i, j = SBM.g[k]
+        if i in (2, 7):
+            d_seam(SBM, k, 0, .5, 1, .5)
+        if i in (4, 5) and j % 2 == 0:
+            v = .75 if i == 4 else .25
+            d_line(SBM, k, .35, v, .65, v, WIN, .1)
+        if i in (3, 6):
+            if j % 4 == (1 if i == 3 else 3):
+                d_square(SBM, k, .5, .5, .18)
+            if j % 4 == (3 if i == 3 else 1):
+                d_round(SBM, k, .5, .5, .17)
+    # the axle, and the struts from the hub out through the inner ring to the outer
+    a0 = len(SBM.f)
+    lathe(SBM, 0, 0, 0, .35, .35, [(-3.6, 0), (-3.6, 1), (-1.2, 1), (1.2, 1), (3.6, 1), (3.6, 0)], 10, lambda i, j: '#8a909c')
+    for k in range(a0, len(SBM.f)):
+        if len(SBM.f[k][0]) == 4:
+            d_seam(SBM, k, 0, .5, 1, .5)
+    for ax in (0, 1):
+        a = strut(SBM, ax, [(-8, 0), (-8, 1), (-5, 1), (-1.5, 1), (1.5, 1), (5, 1), (8, 1), (8, 0)], .22, lambda i, j: '#868d99')
+        for k in range(a, len(SBM.f)):
+            if len(SBM.f[k][0]) < 4:
+                continue
+            d_seam(SBM, k, 0, .5, 1, .5)
+            if SBM.g[k][1] == 0:
+                d_pipe(SBM, k, .5, 0, .5, 1)
     for M in (HK, RD, XW, SBM):
         M.finish()
     return HK, RD, XW, SBM
@@ -1300,6 +1739,7 @@ class Game:
         n = np.cross(b-a, cc-a)
         n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
         sh = .5+.6*np.abs(n@LT)
+        seen = ((np.array(c.p)-a)*n).sum(1) > 0  # the viewer is on the side each face's normal points to
         col = np.minimum(255, M.cols*sh[:, None]).astype(int)
         PXl, PYl = PX.tolist(), PY.tolist()
         faces = M.faces
@@ -1309,6 +1749,9 @@ class Game:
             fc = (int(cc_[0]), int(cc_[1]), int(cc_[2]))
             pygame.draw.polygon(surf, fc, pts)
             pygame.draw.polygon(surf, (fc[0]*45//100, fc[1]*45//100, fc[2]*45//100), pts, 1)
+            dk = M.d.get(k)
+            if dk:
+                draw_deco(surf, dk, faces[k], PXl, PYl, float(sh[k]), M.s*F/float(z[faces[k][0]]), fc, 1 if seen[k] else -1)
 
     def draw_nebula(self, v, tex, x, y, size):
         if size < 2:
@@ -1991,6 +2434,7 @@ class Game:
         n = np.cross(b-a, c-a)
         n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
         sh = .5+.6*np.abs(n@np.array([LT[0], LT[1], -LT[2]]))
+        seen = ((np.array([0, 0, -d])-a)*n).sum(1) > 0  # the viewer is on the side each face's normal points to
         col = np.minimum(255, M.cols*sh[:, None]).astype(int)
         s = self.screen
         s.set_clip(r)
@@ -1999,6 +2443,9 @@ class Game:
             fc = (int(col[k][0]), int(col[k][1]), int(col[k][2]))
             pygame.draw.polygon(s, fc, pts)
             pygame.draw.polygon(s, (fc[0]*45//100, fc[1]*45//100, fc[2]*45//100), pts, 1)
+            dk = M.d.get(k)
+            if dk:
+                draw_deco(s, dk, M.faces[k], SX, SY, float(sh[k]), M.s*v.k/(d+float(P[M.faces[k][0], 2])), fc, 1 if seen[k] else -1)
         s.set_clip(None)
 
     def ht_draw(self, dt):
