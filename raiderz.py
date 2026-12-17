@@ -123,49 +123,133 @@ def mir(M, p, c):
     poly(M, [[-v[0], v[1], v[2]] for v in p], c)
 
 
+def ell(M, cx, cy, cz, rx, ry, L, seg, rg, pw, cf):
+    """A stretched sphere along z: rx, ry half width/height, L half length; pw < 1 gives a pointed football, .5 round ends."""
+    b = len(M.v)
+    M.v.append([cx, cy, cz-L])
+    for i in range(1, rg):
+        t = i/rg
+        r = math.sin(math.pi*t)**pw
+        z = cz-L+2*L*t
+        for j in range(seg):
+            a = j/seg*6.2832
+            M.v.append([cx+math.cos(a)*rx*r, cy+math.sin(a)*ry*r, z])
+    M.v.append([cx, cy, cz+L])
+    V = lambda i, j: b+1+(i-1)*seg+(j % seg)
+    T = b+1+(rg-1)*seg
+    for j in range(seg):
+        M.f.append(([b, V(1, j+1), V(1, j)], hexc(cf(0, j))))
+        M.f.append(([T, V(rg-1, j), V(rg-1, j+1)], hexc(cf(rg-1, j))))
+        for i in range(1, rg-1):
+            M.f.append(([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], hexc(cf(i, j))))
+
+
+def lathe(M, cx, cy, cz, rx, ry, pr, seg, cf):
+    """A lathe-turned shape along z: pr = [(z offset, radius factor), ...] from tail tip to nose tip."""
+    b, n = len(M.v), len(pr)
+    M.v.append([cx, cy, cz+pr[0][0]])
+    for i in range(1, n-1):
+        for j in range(seg):
+            a = j/seg*6.2832
+            M.v.append([cx+math.cos(a)*rx*pr[i][1], cy+math.sin(a)*ry*pr[i][1], cz+pr[i][0]])
+    M.v.append([cx, cy, cz+pr[n-1][0]])
+    V = lambda i, j: b+1+(i-1)*seg+(j % seg)
+    T = b+1+(n-2)*seg
+    for j in range(seg):
+        M.f.append(([b, V(1, j+1), V(1, j)], hexc(cf(0, j))))
+        M.f.append(([T, V(n-2, j), V(n-2, j+1)], hexc(cf(n-2, j))))
+        for i in range(1, n-2):
+            M.f.append(([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], hexc(cf(i, j))))
+
+
+# original pod length, a tube with pointed ends
+POD = [(-2.4, 0), (-2, .55), (-1.6, .85), (-1.2, 1), (.8, 1), (1.1, 1), (1.6, .85), (2, .55), (2.4, 0)]
+
+
+def oval(M, cz, rx, rz, h, lo, seg, rr, cf, tp=0.0):
+    """Flat-bottomed oval with a rounded top: plan rx by rz around z=cz, dome height h, bottom at y=lo."""
+    b = len(M.v)
+    M.v.append([0, h, cz])
+    for pp in rr:
+        for j in range(seg):
+            a = j/seg*6.2832
+            M.v.append([math.cos(a)*rx*pp*(1-tp*math.sin(a)), h*(1-pp*pp)**.55, cz+math.sin(a)*rz*pp])
+    B = len(M.v)
+    for j in range(seg):
+        a = j/seg*6.2832
+        M.v.append([math.cos(a)*rx*(1-tp*math.sin(a)), lo, cz+math.sin(a)*rz])
+    M.v.append([0, lo, cz])
+    V = lambda i, j: b+1+i*seg+(j % seg)
+    n = len(rr)
+    for j in range(seg):
+        M.f.append(([b, V(0, j), V(0, j+1)], hexc(cf('top', 0, j))))
+        for i in range(n-1):
+            M.f.append(([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], hexc(cf('top', i+1, j))))
+        M.f.append(([V(n-1, j), V(n-1, j+1), B+(j+1) % seg, B+j], hexc(cf('rim', 0, j))))
+        M.f.append(([B+seg, B+(j+1) % seg, B+j], hexc(cf('bot', 0, j))))
+
+
 def build_models():
-    HK = Model(14, 85)  # modular spine freighter-fighter
-    box(HK, 0, .2, 3.2, 1.1, .9, 1.4, '#e9eaee'); box(HK, 0, .2, 2.3, 1.13, .93, .14, '#e07a1a')
-    poly(HK, [[-1.1, -.7, 4.6], [1.1, -.7, 4.6], [0, .2, 6.2]], '#d3d6dc')
-    poly(HK, [[-1.1, 1.1, 4.6], [1.1, 1.1, 4.6], [0, .2, 6.2]], '#d3d6dc')
-    mir(HK, [[1.1, -.7, 4.6], [1.1, 1.1, 4.6], [0, .2, 6.2]], '#c4c8d0')
-    poly(HK, [[-.7, 1.12, 2.7], [.7, 1.12, 2.7], [.5, 1.12, 4.3], [-.5, 1.12, 4.3]], '#2f6aa8')
-    box(HK, 0, 0, -1.2, .35, .35, 3.4, '#8f96a2'); box(HK, 0, 0, .6, 2.1, .14, .14, '#6f7682')
-    box(HK, 0, 0, -2.6, 2.1, .14, .14, '#6f7682')
-    for x in (-2, 2):
-        for y in (-.9, .9):
-            box(HK, x, y, -1, .6, .6, 2.4, '#d8dade'); box(HK, x, y, -.2, .62, .62, .3, '#e07a1a')
+    HK = Model(14, 85)  # modular spine freighter-fighter: football nose, round pods
+    ell(HK, 0, .2, 3.9, 1.05, .62, 2.5, 12, 7, .8,
+        lambda i, j: '#e07a1a' if i == 1 else '#2f6aa8' if 4 <= i <= 5 and 2 <= j <= 4 else '#c4c8d0' if 7 <= j <= 11 else '#e9eaee')
+    box(HK, 0, 0, -1.2, .35, .35, 3.4, '#8f96a2'); box(HK, 0, 0, .6, 1.3, .12, .12, '#6f7682')
+    box(HK, 0, 0, -2.6, 1.3, .12, .12, '#6f7682')
+    for x in (-1.2, 1.2):
+        for z in (.6, -2.6):
+            box(HK, x, 0, z, .09, .55, .09, '#6f7682')
+        for y in (-.75, .75):
+            lathe(HK, x, y, -1, .5, .5, POD, 8, lambda i, j: '#e07a1a' if i == 4 else '#d8dade')
     box(HK, 0, 0, -5, .9, .9, .7, '#5d636e')
     for x in (-.5, .5):
         box(HK, x, 0, -5.8, .28, .28, .2, '#ffa04a')
 
-    RD = Model(16, 75)  # dart raider
-    N_, L_, R_, T_, U_, D_ = [0, 0, 5], [-3.6, 0, -2.5], [3.6, 0, -2.5], [0, 0, -1.2], [0, .8, -1.2], [0, -.8, -1.2]
-    for i, p in enumerate([[N_, L_, U_], [N_, U_, R_], [L_, U_, T_], [R_, U_, T_]]):
-        poly(RD, p, '#4a5262' if i < 2 else '#3b424f')
-    for p in [[N_, L_, D_], [N_, D_, R_], [L_, D_, T_], [R_, D_, T_]]:
-        poly(RD, p, '#2c313c')
-    poly(RD, [[-.12, .3, 3], [.12, .3, 3], [.12, .74, -.4], [-.12, .74, -.4]], '#ff2a2a')
-    mir(RD, [[-1.8, 0, -2], [-1.8, 1.3, -2.5], [-1.8, 0, -2.5]], '#59606f')
-    mir(RD, [[-2.2, .02, -1.6], [-3, .02, -2.1], [-2.2, .02, -2.1]], '#b8352c')
-    box(RD, 0, 0, -2.5, .8, .25, .15, '#ff6a1a')
+    RD = Model(16, 75)  # oval raider: flat bottom, rounded top, canopy near the nose
+    oval(RD, 1, 2.5, 4.4, .95, -.35, 16, [.3, .55, .75, .9, 1],
+         lambda k, i, j: '#2c313c' if k == 'bot' else '#59606f' if k == 'rim'
+         else '#b8352c' if i >= 4 and j in (0, 8) else '#4a5262' if j % 2 else '#3b424f', .3)
+    ell(RD, 0, .62, 4.0, .55, .4, 1.0, 10, 5, .6, lambda i, j: '#6fb4e8' if i >= 3 else '#2f6aa8')
+    # two raised, level engine sections: from behind the canopy to just past the back edge, glowing at the rear
+    nac = [(-3.3, 0), (-3.3, .85), (-3.1, 1), (2.7, 1), (3.1, .65), (3.3, 0)]
+    for x in (-.85, .85):
+        b = len(RD.v)
+        lathe(RD, x, 0, -.65, .42, .4, nac, 8, lambda i, j: '#ff6a1a' if i == 0 else '#454b57' if j % 2 else '#3a3f4a')
+        for k in range(b, len(RD.v)):
+            RD.v[k][1] += .85
+        box(RD, x, .32, -2.5, .1, .24, .6, '#3a3f4a')
+    # four thin missile pods slung under the flat bottom, two each side of the cockpit line
+    msl = [(-1.3, 0), (-1.3, .8), (-1.2, 1), (.9, 1), (1.15, .6), (1.3, 0)]
+    for x in (-1.05, -.6, .6, 1.05):
+        lathe(RD, x, -.47, 3.0, .13, .13, msl, 6, lambda i, j: '#b8352c' if i >= 4 else '#7a818c' if j % 2 else '#8a919c')
+    # short, stubby forward-swept wings: root from the rear to near mid-ship, tips swept forward, red wingtips
+    W = [(.95, -3.25, .11), (2.2, .8, .11), (4, 1, .06), (4, -.4, .06)]
+    up = [[x, -.17+t, z] for x, z, t in W]
+    dn = [[x, -.17-t, z] for x, z, t in W]
+    L = lambda a, b: [a[k]+(b[k]-a[k])*.82 for k in range(3)]
+    m1, m0 = L(up[1], up[2]), L(up[0], up[3])
+    mir(RD, [up[0], up[1], m1, m0], '#454c5b'); mir(RD, [m1, up[2], up[3], m0], '#b8352c'); mir(RD, dn, '#2c313c')
+    mir(RD, [up[1], up[2], dn[2], dn[1]], '#59606f'); mir(RD, [up[0], up[3], dn[3], dn[0]], '#59606f')
+    mir(RD, [up[2], up[3], dn[3], dn[2]], '#b8352c')
 
     XW = Model(15, 70)  # forward-swept X-wing fighter
-    box(XW, 0, 0, -1, .7, .55, 3, '#7b8a99')
-    q = [[-.7, -.55, 2], [.7, -.55, 2], [.7, .55, 2], [-.7, .55, 2]]
-    for i in range(4):
-        poly(XW, [q[i], q[(i+1) % 4], [0, 0, 5.4]], '#8c9aa9' if i % 2 else '#6d7b8a')
-    box(XW, 0, .7, .4, .3, .22, .9, '#2f6fa5'); box(XW, 0, 0, 2.05, .72, .57, .08, '#c0322b')
-    box(XW, 0, 0, -4.3, .55, .45, .4, '#444b54'); box(XW, 0, 0, -4.75, .38, .3, .08, '#ff7a2a')
+    # tubular fuselage with a pointed nose and a red band, plus a raised bubble canopy
+    lathe(XW, 0, 0, 0, .72, .6, [(-4, 0), (-4, .85), (-3.8, 1), (1.85, 1), (2.15, 1), (3.2, .82), (4.4, .45), (5.4, 0)], 10,
+          lambda i, j: '#c0322b' if i == 4 else ('#8c9aa9' if j % 2 else '#6d7b8a') if i >= 5 else ('#7b8a99' if j % 2 else '#717f8e'))
+    ell(XW, 0, .46, 2.68, .38, .44, 1.15, 10, 6, .6, lambda i, j: '#6fb4e8' if i >= 4 else '#2f6fa5')
+    xms = [(-1.1, 0), (-1.1, .8), (-1, 1), (.6, 1), (.85, .6), (1.1, 0)]  # wingtip missile
+    lathe(XW, 0, 0, 0, .58, .5, [(-4.75, 0), (-4.75, .72), (-4.82, 1), (-3.95, 1), (-3.95, 0)], 12,
+          lambda i, j: '#ff7a2a' if i == 0 else '#444b54')  # round exhaust nozzle with a round glow
     for i, a in enumerate((45, 135, 225, 315)):
         dx, dy = math.cos(a*math.pi/180), math.sin(a*math.pi/180)
         w = lambda k, z: [dx*k, dy*k, z]
-        lz = lambda k: .5+(k-.6)/3.8*1.1
-        tz = lambda k: -1.8+(k-.6)/3.8*1.7
+        lz = lambda k: -.2+(k-.6)/3.8*1.4
+        tz = lambda k: -3.7+(k-.6)/3.8*3.9
 
         def sg(k0, k1, c):
             poly(XW, [w(k0, lz(k0)), w(k1, lz(k1)), w(k1, tz(k1)), w(k0, tz(k0))], c)
         sg(.6, 2, '#6b7886' if i % 2 else '#8794a3'); sg(2, 3.5, '#e8e8ee'); sg(3.5, 4.4, '#e3b418')
+        box(XW, dx*4.5, dy*4.5, 1.35, .07, .07, 1.15, '#5d636e')
+        lathe(XW, dx*4.68, dy*4.68, 2.0, .14, .14, xms, 6, lambda i, j: '#c0322b' if i >= 4 else '#d8dade')
 
     SBM = Model(11, 0)
 
