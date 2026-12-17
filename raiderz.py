@@ -1338,7 +1338,7 @@ class Game:
             cd = [c for c in ed if dm(*c) >= 2]
         random.shuffle(cd)
         OF = []
-        N = 6+math.floor(rnd(0, 15))
+        N = 12+math.floor(rnd(0, 9))
         mk = lambda: [random.choice((0, 0, 1, 1, 2)) for _ in range(math.floor(rnd(2, 5)))]
         inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
         ci = 0
@@ -2041,7 +2041,10 @@ class Game:
         y = 792
         for p in ('This game was inspired by the classic Atari 8-bit game Star Raiders from 1979.',
                   'Programmed by David W. Irish, using Claude AI. Take a bow, Claude, you’re AWESOME!',
+                  'with help and porting by Roland Teague',
                   'Email: priscus.forem@gmail.com'):
+            if p.startswith('with help'):
+                y -= 5  # sits right under the Programmed-by line
             co = '#7fe8ff' if p.startswith('Email') else '#9ab'
             ln = ''
             for w in p.split(' '):

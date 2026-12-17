@@ -9,7 +9,7 @@ Destroy every enemy fleet in the galaxy before the enemy destroys all of your st
 - **You win** when every enemy fleet is gone, including fleets that have not yet arrived on the map.
 - **You lose** when your ship reaches 100% damage, or when the enemy destroys your last starbase.
 
-Each game starts with 6 to 20 enemy fleets of 2 to 4 ships each, and 2 to 4 starbases near the middle of the map.
+Each game starts with 12 to 20 enemy fleets of 2 to 4 ships each, and 2 to 4 starbases near the middle of the map.
 
 ## Starting the game
 
