@@ -68,6 +68,7 @@ The screen has two parts: the cockpit view on the left, where you fly and fight,
 | Sector map | The 8 × 8 galaxy: enemy fleets, starbases and your position |
 | Pause and Exit game | Pause or resume the game; end it |
 | Control mode buttons | Joystick, Reverse Y-axis, Mouse, Keyboard, Touch, with a short hint below |
+| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Every enemy's laser hits to destroy are multiplied by it, and enemies you chase dodge more often |
 | Energy, Fuel, Damage bars | Each from 0 to 100% |
 | Speed, Score, Sector, Enemies | Your speed out of 10, your points, where you are, and enemy ships on the map; a **+** after the count means more fleets are waiting off the map |
 | Target readout | The targeted ship's type, its points, its distance and its X, Y, Z position from you |
@@ -111,9 +112,9 @@ When you warp into a sector with an enemy fleet, its ships close in and attack. 
 
 | Ship | Points | Laser hits to destroy | Damage per missile | Description |
 | --- | --- | --- | --- | --- |
-| Hawk | 100 | 5 | 10% | White, boxy and slow to turn; the most common ship |
-| Raider | 200 | 3 | 20% | Dark wedge with a red stripe; the fastest and quickest to turn, and fires most often |
-| Striker | 300 | 7 | 30% | Gray fighter with four swept-forward wings; the toughest and most dangerous |
+| Hawk | 100 | 2 × skill level | 10% | White, boxy and slow to turn; the most common ship |
+| Raider | 200 | 1 × skill level | 20% | Dark wedge with a red stripe; the fastest and quickest to turn, and fires most often |
+| Striker | 300 | 3 × skill level | 30% | Gray fighter with four swept-forward wings; the toughest and most dangerous |
 
 Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 
@@ -121,6 +122,7 @@ Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 
 - Each ship flies straight at you and fires a missile, with a "pew pew" sound, when its nose points at you within range.
 - When a ship gets close, it breaks away for 2 to 3 seconds, then turns back for another run.
+- While a ship is in front of you and within range, it dodges: it swerves and speeds up or slows down at random moments. At skill level 1 it changes about every 3 seconds; at level 10, about every second.
 - A missile hit adds its damage to your Damage bar, shakes the view and flashes it red. At 100% damage your ship is destroyed.
 
 ## Starbases
@@ -162,14 +164,14 @@ The damage and fuel warnings stop as soon as you dock at a starbase. The spoken 
 
 ## Scoring and tips
 
-You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker, plus a 250-point bonus for every sector you clear.
+You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker, plus a 250-point bonus for every sector you clear. When you destroy the last fleet you also get 1,000 points for each starbase still standing. Each starbase you lose costs you 1,000 points, though your score never drops below zero.
 
 **Tips**
 
 - Watch the map before you warp. Head first for fleets that are close to a starbase, especially where two fleets could both end up next to the same one.
 - Remember that fleets move every second warp, so short hops buy you time; long jumps across the map cost fuel without slowing the enemy.
 - Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%.
-- Take Strikers seriously. Four of their missiles will destroy you, and they need 7 successful laser hits.
+- Take Strikers seriously. Four of their missiles will destroy you, and they take 3 laser hits for each skill level.
 - Use the radars. A dot on the rear radar means something is behind you; turn to face it before it lines up a shot.
 - Lead moving targets, since your laser shots keep their original path.
 - Ease off the trigger if your energy runs low; it recharges in a few seconds.

@@ -16,7 +16,7 @@ body{background:var(--bg);color:var(--tx);font:700 15px/1.4 "Courier New",Courie
 header{display:flex;align-items:center;gap:28px;border-bottom:2px solid var(--ln);padding-bottom:14px}
 h1{margin:0;color:var(--gr);font-size:64px;line-height:1;letter-spacing:2px}
 .sub{color:var(--cy);font-size:24px;white-space:nowrap}
-.mis{margin:0 0 0 auto;max-width:640px;color:var(--tx);font-size:16px;font-weight:400}
+.mis{margin:0 0 0 auto;max-width:800px;color:var(--tx);font-size:16px;font-weight:400}
 .mis b{color:var(--gr)}.mis i{font-style:normal;color:var(--rd);font-weight:700}
 main{display:grid;grid-template-columns:640px 330px minmax(0,1fr);gap:22px;min-height:0}
 section{background:var(--pn);border:1px solid var(--ln);padding:14px 16px;min-height:0}
@@ -65,7 +65,7 @@ body.flow #panelimg{max-width:240px}
 <div id="wrap"><div id="stage">
 <header>
   <h1>RAIDERZ</h1><div class="sub">How to play</div>
-  <p class="mis"><b>Win</b> by destroying every enemy fleet before they wipe out your starbases. You <i>lose</i> if your ship reaches 100% damage or your last starbase falls.</p>
+  <p class="mis"><b>Win</b> by destroying every enemy fleet before they wipe out your starbases. You <i>lose</i> if your ship reaches 100% damage or your last starbase falls. <b>Bonus:</b> 1000 points for each starbase left when you win; each one lost costs 1000.</p>
 </header>
 <main>
   <div class="col">
@@ -116,9 +116,9 @@ body.flow #panelimg{max-width:240px}
     <section>
       <h2>ENEMY SHIPS <span class="hint">drag to turn</span></h2>
       <div class="ships">
-        <div class="ship"><div class="pic"><canvas class="m" data-m="HK" role="img" aria-label="Hawk, rotating 3D model"></canvas></div><h3>HAWK</h3><dl><dt>Points</dt><dd>100</dd><dt>Hits</dt><dd>10</dd><dt>Missile</dt><dd>10% dmg</dd></dl></div>
-        <div class="ship"><div class="pic"><canvas class="m" data-m="RD" role="img" aria-label="Raider, rotating 3D model"></canvas></div><h3>RAIDER</h3><dl><dt>Points</dt><dd>200</dd><dt>Hits</dt><dd>5</dd><dt>Missile</dt><dd>20% dmg</dd></dl></div>
-        <div class="ship"><div class="pic"><canvas class="m" data-m="XW" role="img" aria-label="Striker, rotating 3D model"></canvas></div><h3>STRIKER</h3><dl><dt>Points</dt><dd>300</dd><dt>Hits</dt><dd>15</dd><dt>Missile</dt><dd>30% dmg</dd></dl></div>
+        <div class="ship"><div class="pic"><canvas class="m" data-m="HK" role="img" aria-label="Hawk, rotating 3D model"></canvas></div><h3>HAWK</h3><dl><dt>Points</dt><dd>100</dd><dt>Hits</dt><dd>2 &times; skill</dd><dt>Missile</dt><dd>10% dmg</dd></dl></div>
+        <div class="ship"><div class="pic"><canvas class="m" data-m="RD" role="img" aria-label="Raider, rotating 3D model"></canvas></div><h3>RAIDER</h3><dl><dt>Points</dt><dd>200</dd><dt>Hits</dt><dd>1 &times; skill</dd><dt>Missile</dt><dd>20% dmg</dd></dl></div>
+        <div class="ship"><div class="pic"><canvas class="m" data-m="XW" role="img" aria-label="Striker, rotating 3D model"></canvas></div><h3>STRIKER</h3><dl><dt>Points</dt><dd>300</dd><dt>Hits</dt><dd>3 &times; skill</dd><dt>Missile</dt><dd>30% dmg</dd></dl></div>
       </div>
     </section>
     <section>
