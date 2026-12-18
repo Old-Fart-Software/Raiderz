@@ -20,7 +20,7 @@ DONE4 adds eight-second red-shift warps, off-chart enemy reinforcements, revised
 
 ## Python desktop version — Mac, Windows, and Linux
 
-`raiderz.py` is a standalone Python/Pygame port of `Raiderz.html` (Revision D.7). Graphics and audio are generated locally; the Python version does not need a browser, a web server, or the HTML file at runtime.
+`raiderz.py` is a standalone Python/Pygame port of `Raiderz.html` (Revision D.7). Graphics and audio are generated locally, except the space background pictures, which it loads from the `backgrounds` folder next to `raiderz.py` (one picture per sector, cycling after each warp; without the folder it falls back to generated nebulae). The Python version does not need a browser, a web server, or the HTML file at runtime. `Raiderz.html` has the same pictures built in.
 
 The Mac/Windows setup uses **standard CPython 3.13**, with exactly two third-party Python dependencies pinned in [requirements.txt](requirements.txt): **Pygame 2.6.1** (window, input, fonts, SDL audio) and **NumPy 2.5.5** (graphics and sound synthesis). All other imports are Python standard-library modules. Binary wheels include the needed SDL libraries, so this setup does not require a compiler or a separate SDL installation.
 

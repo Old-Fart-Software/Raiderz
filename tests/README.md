@@ -19,7 +19,7 @@ Python tests call the real Pygame panel renderer and capture its text calls. Bro
 
 ## Ship durability
 
-An additional test in each engine spawns all three ship types with their actual configured health and fires successful laser hits through the real collision code. Python/JavaScript use Raider 3, Hawk 5, and Striker 7 hits; iPhone/Android use one hit for every type. The test verifies no premature kill or score award, then checks the counter and ship points plus the sector-clear bonus on the final hit. The six counter-only scenarios use controlled health to isolate their individual edge cases.
+An additional test in each engine spawns all three ship types with their actual configured health and fires successful laser hits through the real collision code. Python/JavaScript use base hits of Hawk 2, Raider 1, and Striker 3, multiplied by the skill level (checked at skill levels 1 and 4); iPhone/Android use one hit for every type. The test verifies no premature kill or score award, then checks the counter and ship points plus the sector-clear bonus on the final hit. The six counter-only scenarios use controlled health to isolate their individual edge cases.
 
 ## Run the Python and browser checks
 

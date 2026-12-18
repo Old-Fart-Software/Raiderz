@@ -713,9 +713,9 @@ def build_models():
 
 
 HK, RD, XW, SBM = build_models()
-TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=5),
-      Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=3),
-      Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=7)]
+TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=2),
+      Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=1),
+      Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=3)]
 LT = np.array(nm((.5, .8, -.3)))
 
 
@@ -1281,7 +1281,9 @@ class Game:
         self.FL, self.SB, self.OF = [], [], []
         self.EN, self.LS, self.EM, self.PT = [], [], [], []
         self.cool, self.BASE, self.msgT, self.msg, self.sbT, self.wpN, self.mvN = 0.0, None, 0.0, '', 0.0, 0, 0
+        self.sbBonus = self.sbLeft = 0
         self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
+        self.skill = 1  # skill level, 1 to 10: a multiplier that makes the game harder
         self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
         self.mx, self.my, self.mdown = float(CX), float(CY), False
         self.KD = {}
@@ -1296,7 +1298,27 @@ class Game:
                ((-.3, .3, .9), .45, 21, [40, 160, 200], [160, 60, 200], [220, 255, 255]),
                ((.75, -.25, .55), .35, 33, [230, 90, 40], [200, 40, 120], [255, 230, 160]),
                ((.3, .2, -.9), .5, 45, [70, 200, 120], [40, 90, 200], [230, 255, 230])]
-        self.BG = [Obj(d=nm(d), r=r, t=make_neb(sd, a, b, c).convert()) for d, r, sd, a, b, c in neb]
+        # Background pictures from the backgrounds folder: one per sector, moving on to the next after each warp.
+        # Each is a big billboard in the sky, placed straight ahead as you arrive; it fades in over 1.5 seconds.
+        # Without the folder the game falls back to its generated nebulae.
+        bgdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backgrounds')
+        self.PIX = []
+        if os.path.isdir(bgdir):
+            for fn in sorted(os.listdir(bgdir)):
+                if fn.lower().endswith(('.jpg', '.jpeg', '.png')):
+                    try:
+                        self.PIX.append(pygame.image.load(os.path.join(bgdir, fn)).convert())
+                    except pygame.error:
+                        pass
+        self.PIXA = [pygame.surfarray.array3d(s).swapaxes(0, 1).copy() for s in self.PIX]
+        self.bgI, self.bgD, self.bgR, self.bgU, self.bgT = 0, (0, 0, 1), (1, 0, 0), (0, 1, 0), 9.0
+        # view rays for the sky picture, one per 3 x 3 block of view pixels (about one per picture pixel), in camera
+        # coordinates (x right, y up, F ahead)
+        self.skyX = ((np.arange(VW//3)+.5)*VW/(VW//3)-CX)[None, :].astype(np.float32)
+        self.skyY = (CY-(np.arange(LH//3)+.5)*LH/(LH//3))[:, None].astype(np.float32)
+        self.skyK, self.skyS = None, None
+        self.bgSw = True  # True once this warp's picture change has happened
+        self.BG = [] if self.PIX else [Obj(d=nm(d), r=r, t=make_neb(sd, a, b, c).convert()) for d, r, sd, a, b, c in neb]
         self.build_static()
 
     # ------------------------------------------------ input helpers
@@ -1361,11 +1383,14 @@ class Game:
         self.BASE, self.msgT, self.sbT, self.wpN, self.mvN = None, 0.0, 0.0, 0, 0
         self.dmgAl = self.fuelAl = False
         self.overMsg = 'SHIP DESTROYED'
+        self.sbBonus = self.sbLeft = 0
         speech_cancel()
         self.energy, self.fuel, self.dmg, self.score, self.th = 100.0, 100.0, 0.0, 0, 3
         self.EN, self.LS, self.EM, self.PT = [], [], [], []
         self.paused = False
         self.cam.r, self.cam.u, self.cam.f = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+        self.bgI, self.bgD, self.bgR, self.bgU, self.bgT = 0, (0, 0, 1), (1, 0, 0), (0, 1, 0), 9.0
+        self.skyK = None
         self.st, self.rsh = 'play', 0.0
         self.audio.stop_music()
         self.audio.play_music('valk')
@@ -1376,8 +1401,8 @@ class Game:
             dist = rnd(2500, 3800)
             d = nm(ad(ad(mul(c.r, rnd(-1, 1)), c.u, rnd(-.4, .4)), c.f, rnd(.4, 1)))
             p = ad(c.p, d, dist)
-            e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=TY[t].hp, cd=rnd(1, 3),
-                    mode='atk', mt=0.0, bd=(0, 0, 1), dead=False)
+            e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=TY[t].hp*self.skill, mhp=TY[t].hp*self.skill, cd=rnd(1, 3),
+                    mode='atk', mt=0.0, bd=(0, 0, 1), dead=False, jt=0.0, jx=0.0, jy=0.0, js=1.0, sm=1.0)
             turn(e, 0, 0, 0)
             self.EN.append(e)
 
@@ -1450,6 +1475,7 @@ class Game:
                 if n >= 2 and kill and not adjP:
                     SB[by][bx] = False
                     self.sbT = 5
+                    self.score = max(0, self.score-1000)  # a lost starbase costs 1000 points
                     self.audio.play('sbbeep')
 
     def mk_base(self):
@@ -1499,12 +1525,26 @@ class Game:
             w = e.bd
             if e.mt <= 0:
                 e.mode = 'atk'
+        # Evasion: while the player has this ship ahead in range, it jinks, swerving and changing speed at random
+        # moments. Higher skill levels jink more often: about every 3.2 s at skill 1, 1.5 s at 5 and 0.9 s at 10.
+        tp = sub(e.p, self.cam.p)
+        tl = vlen(tp)
+        if tl < 3500 and dot(tp, self.cam.f)/tl > .94:
+            e.jt -= dt
+            if e.jt <= 0:
+                e.jt = rnd(.7, 1.3)*3.2/(.7+.3*self.skill)
+                e.jx, e.jy, e.js = rnd(-.8, .8), rnd(-.8, .8), rnd(.6, 1.5)
+        else:
+            e.jt = min(e.jt, .3)
+            e.jx = e.jy = 0.0
+            e.js = 1.0
+        e.sm += (e.js-e.sm)*min(1, dt*2.5)
         lx, ly, lz = dot(w, e.r), dot(w, e.u), dot(w, e.f)
         if lz < 0 and abs(lx) < .3:
             lx = -1 if lx < 0 else 1
-        yc, pc = cl(lx*3, -1, 1), cl(ly*3, -1, 1)
+        yc, pc = cl(lx*3+e.jx, -1, 1), cl(ly*3+e.jy, -1, 1)
         turn(e, yc*T.tr*dt, pc*T.tr*dt, (-yc*.7-e.r[1])*3*dt)
-        e.p = ad(e.p, e.f, T.sp*dt)
+        e.p = ad(e.p, e.f, T.sp*e.sm*dt)
         e.cd -= dt
         if e.cd <= 0 and e.mode == 'atk' and dist < 2600 and dot(e.f, nm(d)) > .97:
             e.cd = T.fi*rnd(.8, 1.3)
@@ -1523,6 +1563,7 @@ class Game:
     def update(self, dt):
         cam = self.cam
         self.sbT -= dt
+        self.bgT += dt
         if self.st != 'warp':
             self.rsh = max(0, self.rsh-dt/.7)
         nx = ny = 0
@@ -1544,10 +1585,15 @@ class Game:
         if self.st == 'warp':
             self.wt -= dt
             e_ = 8-self.wt
+            if self.PIX and not self.bgSw and self.wt <= 4:
+                self.bg_next()
             self.rsh = e_/2.5 if e_ < 2.5 else (1 if e_ < 5.5 else max(0, (8-e_)/2.5))
             cam.p = ad(cam.p, cam.f, 14000*max(.1, self.rsh)*dt)
             if self.wt <= 0:
                 self.ps = self.wd
+                if self.PIX and not self.bgSw:
+                    self.bg_next()
+                self.bgSw, self.bgT = False, 9.0
                 self.st = 'play'
                 self.EN, self.LS, self.EM, self.PT = [], [], [], []
                 self.wpN += 1
@@ -1618,7 +1664,7 @@ class Game:
         for e in self.EN:
             self.upd_enemy(e, dt)
             T = TY[e.t]
-            df = 1-e.hp/T.hp
+            df = 1-e.hp/e.mhp
             if df > 0:  # damaged ships shed debris, embers and sparks
                 rt = (3+12*df)*dt
                 if random.random() < rt*.6:
@@ -1691,6 +1737,9 @@ class Game:
                 self.overMsg = 'ALL STARBASES DESTROYED'
                 return
             if all(not c for r in self.FL for c in r) and not self.OF:
+                self.sbLeft = sum(1 for r in self.SB for b in r if b)
+                self.sbBonus = self.sbLeft*1000  # 1000 points for each starbase still standing
+                self.score += self.sbBonus
                 self.st = 'win'
                 self.audio.play_music('coda')
 
@@ -1753,25 +1802,84 @@ class Game:
             if dk:
                 draw_deco(surf, dk, faces[k], PXl, PYl, float(sh[k]), M.s*F/float(z[faces[k][0]]), fc, 1 if seen[k] else -1)
 
-    def draw_nebula(self, v, tex, x, y, size):
-        if size < 2:
+    def draw_nebula(self, v, tex, x, y, size, h=None, a=1.0):
+        """Add tex to v, scaled to size x h (h defaults to size) at x, y, with brightness a; only the visible part is scaled."""
+        h = size if h is None else h
+        if size < 2 or h < 2:
             return
-        dr = pygame.Rect(math.floor(x), math.floor(y), math.ceil(size), math.ceil(size))
+        dr = pygame.Rect(math.floor(x), math.floor(y), math.ceil(size), math.ceil(h))
         vis = dr.clip(v.get_rect())
         if vis.w <= 0 or vis.h <= 0:
             return
-        T = tex.get_width()
-        k = T/size
-        sx0, sy0 = (vis.x-x)*k, (vis.y-y)*k
-        src = pygame.Rect(int(sx0), int(sy0), max(1, math.ceil(sx0+vis.w*k)-int(sx0)), max(1, math.ceil(sy0+vis.h*k)-int(sy0))).clip(tex.get_rect())
+        kx, ky = tex.get_width()/size, tex.get_height()/h
+        sx0, sy0 = (vis.x-x)*kx, (vis.y-y)*ky
+        src = pygame.Rect(int(sx0), int(sy0), max(1, math.ceil(sx0+vis.w*kx)-int(sx0)), max(1, math.ceil(sy0+vis.h*ky)-int(sy0))).clip(tex.get_rect())
         if src.w <= 0 or src.h <= 0:
             return
         # scale the covering source region, then offset for the fractional start
-        ow, oh = max(1, round(src.w/k)), max(1, round(src.h/k))
+        ow, oh = max(1, round(src.w/kx)), max(1, round(src.h/ky))
         piece = pygame.transform.smoothscale(tex.subsurface(src), (ow, oh))
+        if a < 1:
+            k = max(0, int(a*255))
+            piece.fill((k, k, k), special_flags=pygame.BLEND_RGB_MULT)
         if self.RS is not None:
             piece.fill(self.RS[2], special_flags=pygame.BLEND_RGB_MULT)
-        v.blit(piece, (round(x+src.x/k), round(y+src.y/k)), special_flags=pygame.BLEND_RGB_ADD)
+        v.blit(piece, (round(x+src.x/kx), round(y+src.y/ky)), special_flags=pygame.BLEND_RGB_ADD)
+
+    def bg_next(self):
+        """Move on to the next background picture, placed straight ahead."""
+        c = self.cam
+        self.bgI, self.bgD, self.bgR, self.bgU = (self.bgI+1) % len(self.PIX), tuple(c.f), tuple(c.r), tuple(c.u)
+        self.bgSw, self.skyK = True, None
+
+    def bg_alpha(self):
+        """During a warp (8 s) the picture fades out from 2.5 s, as the red shift reaches full, to the 4 s midpoint, where
+        the next sector's picture replaces it; that one fades in by 5.5 s, as the red shift starts to clear."""
+        if self.st != 'warp':
+            return min(1, self.bgT/1.5)
+        e_ = 8-self.wt
+        return cl((4-e_)/1.5 if e_ < 4 else (e_-4)/1.5, 0, 1)
+
+    def sky_pic(self, v):
+        """Draw the current picture on a patch of the sky at infinity: the tangent plane one unit out along bgD, with bgR
+        and bgU across it, so every point of the picture moves like a fixed direction. Each view
+        ray (one per 3 x 3 pixels) is intersected with that plane; the result is kept until the view or the picture changes."""
+        cam = self.cam
+        key = (self.bgI, tuple(round(k, 5) for k in cam.r+cam.u+cam.f))
+        if key != self.skyK:
+            A = self.PIXA[self.bgI % len(self.PIXA)]
+            ih, iw = A.shape[:2]
+            W = 1.05
+            H = W*ih/iw
+            X, Y = self.skyX, self.skyY
+            loc = lambda d: (dot(d, cam.r), dot(d, cam.u), dot(d, cam.f))
+            (d0, d1, d2), (r0, r1, r2), (u0, u1, u2) = loc(self.bgD), loc(self.bgR), loc(self.bgU)
+            den = X*d0+Y*d1+F*d2
+            ok = den > 1e-6
+            den = np.where(ok, den, 1)
+            s = (X*r0+Y*r1+F*r2)/den/W
+            t = (X*u0+Y*u1+F*u2)/den/H
+            ok &= (np.abs(s) < 1) & (np.abs(t) < 1)
+            out = np.zeros(ok.shape+(3,), np.uint8)
+            if ok.any():
+                ix = np.clip(((s[ok]+1)*.5*iw).astype(int), 0, iw-1)
+                iy = np.clip(((1-t[ok])*.5*ih).astype(int), 0, ih-1)
+                out[ok] = A[iy, ix]
+                self.skyS = pygame.transform.smoothscale(pygame.surfarray.make_surface(out.swapaxes(0, 1)), (VW, LH))
+            else:
+                self.skyS = None
+            self.skyK = key
+        if self.skyS is None:
+            return
+        piece, a = self.skyS, self.bg_alpha()
+        if a < 1 or self.RS is not None:
+            piece = piece.copy()
+            if a < 1:
+                k = max(0, int(a*255))
+                piece.fill((k, k, k), special_flags=pygame.BLEND_RGB_MULT)
+            if self.RS is not None:
+                piece.fill(self.RS[2], special_flags=pygame.BLEND_RGB_MULT)
+        v.blit(piece, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
 
     def scene(self):
         v, cam, st = self.view, self.cam, self.st
@@ -1783,6 +1891,8 @@ class Game:
                 continue
             sx, sy, R = CX+x/z*F, CY-y/z*F, b.r*F/z
             self.draw_nebula(v, b.t, sx-R, sy-R, 2*R)
+        if self.PIX:
+            self.sky_pic(v)
         vel = 14000*max(.1, self.rsh) if st == 'warp' else self.th*100*(1 if self.fuel > 0 else 0)
         P = np.array(cam.p)
         d = np.mod(self.stars-P, SSZ)-SSZ/2
@@ -2131,6 +2241,16 @@ class Game:
                            'Y-axis reversed. W/S or D-pad speed' if self.revY else 'W/S or D-pad speed, Space fires')}[self.mode]
         tx(s, hn[0], 1390, 500, '#9ab', 12, 'center')
         tx(s, hn[1], 1390, 514, '#9ab', 12, 'center')
+        # skill level: - [n] +
+        tx(s, 'SKILL LEVEL', 1390, 550, '#9ab', 14, 'center')
+        ti = self.st == 'title'  # the level can only be changed before a game starts
+        for x, l, on in ((1318, '-', ti and self.skill > 1), (1426, '+', ti and self.skill < 10)):
+            s.fill((26, 34, 56), (x, 560, 36, 32))
+            pygame.draw.rect(s, (90, 106, 160) if on else (42, 51, 80), (x, 560, 36, 32), 1)
+            tx(s, l, x+18, 583, '#fff' if on else '#3a4a6a', 22, 'center')
+        s.fill((10, 13, 22), (1360, 560, 60, 32))
+        pygame.draw.rect(s, (127, 232, 255), (1360, 560, 60, 32), 1)
+        tx(s, self.skill, 1390, 584, '#7fe8ff', 20, 'center')
         for lb, v, y, c in (('ENERGY', self.energy, 650, (58, 208, 106)), ('FUEL', self.fuel, 676, (224, 176, 48)), ('DAMAGE', self.dmg, 702, (224, 64, 64))):
             tx(s, lb, 1206, y)
             pygame.draw.rect(s, (58, 70, 102), (1330, y-16, 245, 19), 1)
@@ -2208,7 +2328,9 @@ class Game:
             T(self.overMsg, 420, 44, '#ff4a4a'); T('SCORE '+str(self.score), 480, 28); T('CLICK TO CONTINUE', 560, 24, '#9ab')
         elif st == 'win':
             shade(s, (0, 0, VW, LH), (0, 40, 10), .6)
-            T('ALL FLEETS DESTROYED', 420, 50, '#5dff7a'); T('SCORE '+str(self.score), 480, 28); T('CLICK TO CONTINUE', 560, 24, '#9ab')
+            T('ALL FLEETS DESTROYED', 420, 50, '#5dff7a')
+            T('STARBASE BONUS  '+str(self.sbLeft)+' x 1000 = '+str(self.sbBonus), 474, 22, '#ffd34a')
+            T('SCORE '+str(self.score), 520, 28); T('CLICK TO CONTINUE', 590, 24, '#9ab')
 
     def render(self):
         s = self.screen
@@ -2279,7 +2401,7 @@ class Game:
             g.cam = Obj(p=(0, 0, 0), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1))
 
             def mk(t, p, yw, pt, rl):
-                e = Obj(t=t, p=p, r=(-1, 0, 0), u=(0, 1, 0), f=(0, 0, -1), hp=TY[t].hp, cd=99, mode='atk', mt=0, bd=(0, 0, 1))
+                e = Obj(t=t, p=p, r=(-1, 0, 0), u=(0, 1, 0), f=(0, 0, -1), hp=TY[t].hp, mhp=TY[t].hp, cd=99, mode='atk', mt=0, bd=(0, 0, 1))
                 turn(e, yw, pt, rl)
                 return e
             g.EN = [mk(1, (60, -20, 900), .5, .25, -.5), mk(0, (-420, 150, 1900), -.6, .1, .3), mk(2, (700, 60, -1400), 0, 0, 0)]
@@ -2344,7 +2466,8 @@ class Game:
         tx(s, 'How to play', x, 66, '#7fe8ff', 24)
         x += mono(24).size('How to play')[0]+28
         rich([('Win', '#5dff7a'), (' by destroying every enemy fleet before they wipe out your starbases. You ', '#e8ecff'),
-              ('lose', '#ff7a7a'), (' if your ship reaches 100% damage or your last starbase falls.', '#e8ecff')], x, 34, 1320-x, 15, 21)
+              ('lose', '#ff7a7a'), (' if your ship reaches 100% damage or your last starbase falls. ', '#e8ecff'),
+              ('Bonus:', '#ffd34a'), (' 1000 points for each starbase left when you win; each one lost costs 1000.', '#e8ecff')], x, 30, 1320-x, 15, 21)
         pygame.draw.line(s, (42, 51, 80), (28, 102), (1572, 102), 2)
         # cockpit
         sec((28, 118, 640, 706), 'THE COCKPIT')
@@ -2389,7 +2512,7 @@ class Game:
             s.fill((22, 28, 44), (cx, 427, 158, 230))
             pygame.draw.rect(s, (42, 51, 80), (cx, 427, 158, 230), 1)
             tx(s, T.n, cx+9, 586, '#ff7a7a', 16)
-            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', T.hp), ('Missile', str((10, 20, 30)[i])+'% dmg'))):
+            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', str(T.hp)+' \u00d7 skill'), ('Missile', str((10, 20, 30)[i])+'% dmg'))):
                 tx(s, k, cx+9, 608+j*19, '#9aabbb', 13)
                 tx(s, v, cx+76, 608+j*19, '#e8ecff', 13)
             self.ht_views.append(Obj(rect=pygame.Rect(cx+1, 435, 156, 126), M=T.m, yaw=.9+i*1.3, pitch=.35, spin=0.0, base=False, drag=None, k=None))
@@ -2496,6 +2619,13 @@ class Game:
             elif 1462 <= mx <= 1574:
                 raise SystemExit
             return
+        if 560 <= my <= 592:
+            if self.st == 'title':
+                if 1318 <= mx <= 1354:
+                    self.skill = max(1, self.skill-1)
+                elif 1426 <= mx <= 1462:
+                    self.skill = min(10, self.skill+1)
+            return
         if 456 <= my <= 482:
             for b in BTN:
                 if b.x <= mx <= b.x+b.w:
@@ -2511,13 +2641,14 @@ class Game:
             if self.fuel >= c:
                 self.fuel -= c
                 self.st, self.wt, self.wd = 'warp', 8.0, [x, y]
+                self.bgSw = False
                 self.BASE, self.EN, self.EM, self.LS, self.tgt = None, [], [], [], None
                 self.audio.play('warp')
             else:
                 self.msg, self.msgT = 'Not enough fuel to warp there ('+str(c)+'% needed).', 2.5
 
     def on_title_panel(self, x, y):
-        return x >= VW and ((456 <= y <= 482) or (416 <= y <= 448 and x >= 1332))
+        return x >= VW and ((456 <= y <= 482) or (416 <= y <= 448 and x >= 1332) or (560 <= y <= 592 and 1318 <= x <= 1462))
 
     def mouse_down(self):
         mx, my = self.mx, self.my

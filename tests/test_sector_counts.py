@@ -69,10 +69,12 @@ class SectorCountTests(unittest.TestCase):
         self.assertEqual(g.ps, [x, y])
 
     def test_actual_ship_health_requires_the_requested_number_of_hits(self):
-        for kind, hits in ((1, 3), (0, 5), (2, 7)):
-            with self.subTest(ship=r.TY[kind].n, hits=hits):
+        # base hits are Hawk 2, Raider 1, Striker 3, multiplied by the skill level
+        for skill, kind, hits in ((1, 1, 1), (1, 0, 2), (1, 2, 3), (4, 1, 4), (4, 0, 8), (4, 2, 12)):
+            with self.subTest(ship=r.TY[kind].n, skill=skill, hits=hits):
                 self.reset_game()
                 g = self.g
+                g.skill = skill
                 g.EN = []
                 g.FL[0][0] = [kind]
                 g.spawn(g.FL[0][0])

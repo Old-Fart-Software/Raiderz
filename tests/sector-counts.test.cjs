@@ -21,6 +21,7 @@ const context = vm.createContext({
   navigator: {getGamepads: () => []}, performance: {now: () => 1000},
   addEventListener() {}, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {},
   speechSynthesis: {cancel() {}, speak() {}, getVoices: () => []}, console,
+  Image: class {constructor() {this.complete = false; this.naturalWidth = 0;}},
 });
 context.window = context;
 const html = fs.readFileSync(path.join(__dirname, '..', 'Raiderz.html'), 'utf8');
@@ -68,8 +69,9 @@ function warp(x, y) {
 }
 
 test('ships require the requested number of successful laser hits', () => {
-  for(const [kind,hits] of [[1,3],[0,5],[2,7]]) {
-    run(`counterFixture();EN=[];FL[0][0]=[${kind}];spawn(FL[0][0]);EN[0].p=[0,0,200];EN[0].cd=99`);
+  // base hits are Hawk 2, Raider 1, Striker 3, multiplied by the skill level
+  for(const [skill,kind,hits] of [[1,1,1],[1,0,2],[1,2,3],[4,1,4],[4,0,8],[4,2,12]]) {
+    run(`counterFixture();skill=${skill};EN=[];FL[0][0]=[${kind}];spawn(FL[0][0]);EN[0].p=[0,0,200];EN[0].cd=99`);
     assert.equal(run('EN[0].hp'), hits);
     for(let hit=1;hit<=hits;hit++) {
       run('counterShoot()');
@@ -83,6 +85,7 @@ test('ships require the requested number of successful laser hits', () => {
       }
     }
   }
+  run('skill=1');
 });
 test('each kill updates the visible sector and total labels', () => {
   checkCount(3);
