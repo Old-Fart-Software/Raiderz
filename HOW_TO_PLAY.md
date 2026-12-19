@@ -68,7 +68,7 @@ The screen has two parts: the cockpit view on the left, where you fly and fight,
 | Sector map | The 8 × 8 galaxy: enemy fleets, starbases and your position |
 | Pause and Exit game | Pause or resume the game; end it |
 | Control mode buttons | Joystick, Reverse Y-axis, Mouse, Keyboard, Touch, with a short hint below |
-| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Every enemy's laser hits to destroy are multiplied by it, and enemies you chase dodge more often |
+| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Every enemy's laser hits to destroy are multiplied by it, enemies you chase dodge more often, and enemies fire faster: twice as often at levels 4-6, three times at 7-9, four times at 10 |
 | Energy, Fuel, Damage bars | Each from 0 to 100% |
 | Speed, Score, Sector, Enemies | Your speed out of 10, your points, where you are, and enemy ships on the map; a **+** after the count means more fleets are waiting off the map |
 | Target readout | The targeted ship's type, its points, its distance and its X, Y, Z position from you |
