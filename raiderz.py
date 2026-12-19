@@ -931,7 +931,47 @@ def render_music(kind):
     return out
 
 
+SOUND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sounds')
+_recordings = {}
+
+
+def recording(name):
+    """A 16-bit WAV from the sounds folder as (mono float samples, rate), or None if it is missing or unreadable."""
+    if name not in _recordings:
+        rec = None
+        try:
+            import wave
+            with wave.open(os.path.join(SOUND_DIR, name), 'rb') as w:
+                if w.getsampwidth() == 2:
+                    a = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(np.float64)/32768
+                    rec = (a.reshape(-1, w.getnchannels()).mean(axis=1), w.getframerate())
+        except (OSError, EOFError, ValueError):
+            rec = None
+        _recordings[name] = rec
+    return _recordings[name]
+
+
+def engine_recording():
+    """The cockpit engine recording (a seamless loop), or None."""
+    return recording('cockpit-engine.wav')
+
+
 def amb_loop(f, L=4.0):
+    """The cockpit engine sound at throttle f (0..1), as a seamless loop of L seconds. With the recording, it plays
+    faster and higher as f rises (0.8x to 1.25x) and brightens (low-pass 900 to 6900 Hz), at 0.065 to 0.1 RMS;
+    without it, the original synthesized hum, engine and rush."""
+    rec = engine_recording()
+    if rec is not None:
+        src, rate = rec
+        n, X = int(L*SR), int(.25*SR)
+        pos = (np.arange(n+X)*((.8+.45*f)*rate/SR)) % len(src)
+        i0 = pos.astype(int)
+        fr = pos-i0
+        y = src[i0]*(1-fr)+src[(i0+1) % len(src)]*fr
+        t = np.linspace(0, 1, X)
+        y[:X] = y[:X]*np.sqrt(t)+y[n:n+X]*np.sqrt(1-t)  # the tail flows into the head, so the loop has no seam
+        y = filt(y[:n], 'lowpass', 900+f*6000, circular=True)
+        return y*((.065+.035*f)/max(1e-9, float(np.sqrt(np.mean(y*y)))))
     n = int(L*SR)
     q = lambda hz: round(hz*L)/L
     t = np.arange(n)
@@ -980,22 +1020,40 @@ def crack():
 def render_sfx():
     S = {}
     n = int(.34*SR)
-    f = np.concatenate([expseg(1400, 560, int(.05*SR)), expseg(560, 210, int(.27*SR))])
-    f = np.concatenate([f, np.full(n-len(f), 210.0)])
+    # player's laser: a falling zap (700 -> 105 Hz) with a sawtooth buzz, a thump, a low thud, deep bass, a sawtooth
+    # growl and a burst of white noise, through gentle saturation (.95 tanh(1.5 x)) so the bass can be loud without clipping
+    f = np.concatenate([expseg(700, 280, int(.05*SR)), expseg(280, 105, int(.27*SR))])
+    f = np.concatenate([f, np.full(n-len(f), 105.0)])
     env = np.concatenate([np.linspace(.001, .34, int(.008*SR)), expseg(.34, .001, int(.322*SR))])
     env = np.concatenate([env, np.full(n-len(env), .001)])
-    S['laser'] = mix([(0, (osc('sine', f)+osc('triangle', 2*f)*(.07/.34))*env), (0, tn('sine', 150, 42, .28, .45)),
-                      (0, tn('triangle', 300, 70, .2, .12)), (0, nz('lowpass', 500, 60, .2, .3, 1))])
-    pw = tn('square', 1600, 380, .09, .05)
-    S['pew'] = mix([(0, pw), (.13, pw)])
+    S['laser'] = .95*np.tanh(1.5*mix([(0, (osc('sine', f)+osc('triangle', 2*f)*(.07/.34)+osc('sawtooth', f)*(.12/.34))*env),
+                                       (0, tn('sine', 75, 21, .28, .45)), (0, tn('triangle', 150, 35, .2, .12)),
+                                       (0, nz('lowpass', 250, 30, .2, .3, 1)), (0, tn('sine', 70, 32, .5, .8)),
+                                       (0, tn('triangle', 140, 64, .3, .06)), (0, tn('sawtooth', 90, 38, .4, .22)),
+                                       (0, nz('highpass', 40, 40, .25, .15, .7))]))
+    # enemy fire: a rocket-launcher recording (1.3 s), or two beeps if the file is missing
+    rl = recording('enemy-fire.wav')
+    if rl is not None:
+        a, rate = rl
+        S['pew'] = np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
+    else:
+        pw = tn('square', 1600, 380, .09, .05)
+        S['pew'] = mix([(0, pw), (.13, pw)])
     S['boom'] = np.tanh(mix([(0, nz('lowpass', 2500, 50, 1.6, .7, .7)), (0, nz('lowpass', 260, 22, 3.4, 1, 1.2)),
                              (0, tn('sine', 60, 14, 3.2, 1)), (0, tn('sine', 40, 12, 3.6, .8)),
                              (0, nz('highpass', 4000, 1200, .5, .14, N=1024)),
                              (.42, nz('lowpass', 200, 25, 2, .7, 1)), (.42, tn('sine', 48, 13, 1.8, .6))]))
-    d = 8.1
-    w1 = filt(noise(int(d*SR)), 'lowpass', ramp3(120, 1000, 150, 2.5, 5.5, 8, d))*ramp3(.05, 1.2, .01, 2.5, 5.5, 8, d)
-    w2 = osc('sawtooth', ramp3(28, 75, 30, 2.5, 5.5, 8, d))*ramp3(.02, .18, .01, 2.5, 5.5, 8, d)
-    S['warp'] = np.tanh(w1+w2)
+    # warp: a jet fly-by recording (6 s; the pass is at about 2.4 s, as the red shift reaches full), or the
+    # synthesized rush if the file is missing
+    fly = recording('warp-flyby.wav')
+    if fly is not None:
+        a, rate = fly
+        S['warp'] = np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
+    else:
+        d = 8.1
+        w1 = filt(noise(int(d*SR)), 'lowpass', ramp3(120, 1000, 150, 2.5, 5.5, 8, d))*ramp3(.05, 1.2, .01, 2.5, 5.5, 8, d)
+        w2 = osc('sawtooth', ramp3(28, 75, 30, 2.5, 5.5, 8, d))*ramp3(.02, .18, .01, 2.5, 5.5, 8, d)
+        S['warp'] = np.tanh(w1+w2)
     S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
     n = int(.47*SR)
@@ -1038,7 +1096,7 @@ class Audio:
             for k, v in render_sfx().items():
                 self.snd[k] = self._mk(v)
             for lv in range(11):
-                self.amb[lv] = self._mk(amb_loop(lv/10))
+                self.amb[lv] = self._mk(amb_loop(lv/10, L=8.0))
             self.snd['siren'] = self._mk(siren_loop())
             self.blips = [self._mk(blip()) for _ in range(20)]
             self.cracks = [self._mk(crack()) for _ in range(12)]
@@ -1568,9 +1626,13 @@ class Game:
         e.p = ad(e.p, e.f, T.sp*e.sm*dt)
         e.cd -= dt
         if e.cd <= 0 and e.mode == 'atk' and dist < 2600 and dot(e.f, nm(d)) > .97:
-            e.cd = T.fi*rnd(.8, 1.3)
+            e.cd = T.fi*rnd(.8, 1.3)/self.fire_x()
             self.EM.append(Obj(p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
-            self.audio.play('pew', min(1, 1800/dist))
+            self.audio.play('pew', min(1, (750/dist)**1.5))  # fired from 750-2600 units: full at 750, .35 at 1500, .16 at 2600
+
+    def fire_x(self):
+        """Enemy rate of fire by skill level: 1x at 1-3, 2x at 4-6, 3x at 7-9, 4x at 10."""
+        return 1 if self.skill <= 3 else 2 if self.skill <= 6 else 3 if self.skill <= 9 else 4
 
     def auto_aim(self):
         c = self.cam
