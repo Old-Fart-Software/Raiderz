@@ -2310,7 +2310,7 @@ class Game:
         if st == 'title':
             shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
             T('RAIDERZ', 380, 110, '#5dff7a')
-            T('Revision D.7', 418, 24, '#7fe8ff')
+            T('Revision E1', 418, 24, '#7fe8ff')
             T('Hunt down the enemy fleets.', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
