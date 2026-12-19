@@ -7,12 +7,13 @@ Desktop setup: CPython 3.13; python -m pip install -r requirements.txt.
 Optional on Linux: speech-dispatcher (spd-say) or espeak-ng for spoken alerts.
 
 Run with the virtual environment's Python; see README.md for OS commands.
-Add --fullscreen to start fullscreen.
+Starts fullscreen; add --windowed to start in a window.
 Keys: F11 toggles fullscreen, Esc leaves fullscreen (or closes How To Play), P pauses.
 """
 import math
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,16 @@ def turn(o, yw, pt, rl):
     f = nm(f)
     u = nm(ad(u, f, -dot(u, f)))
     o.f, o.u, o.r = f, u, cr(u, f)
+
+
+def fade_edges(a):
+    """Fade the outer 18% of a picture (h x w x 3 array) to black, and dim it a little, so it melts into space."""
+    h, w = a.shape[:2]
+    def ramp(n):
+        t = np.clip(np.minimum(np.arange(n), np.arange(n)[::-1])/(n*.18), 0, 1)
+        return (t*t*(3-2*t)).astype(np.float32)
+    m = ramp(h)[:, None]*ramp(w)[None, :]*.92
+    return (a.astype(np.float32)*m[:, :, None]).astype(np.uint8)
 
 
 class Obj:
@@ -1302,20 +1313,30 @@ class Game:
         # Each is a big billboard in the sky, placed straight ahead as you arrive; it fades in over 1.5 seconds.
         # Without the folder the game falls back to its generated nebulae.
         bgdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backgrounds')
+        # Files play in number order (Background2 before Background10), ignoring letter case. Each is shrunk to at most
+        # 1600 pixels wide and its edges faded to black as it loads, so any picture can be dropped into the folder.
         self.PIX = []
         if os.path.isdir(bgdir):
-            for fn in sorted(os.listdir(bgdir)):
+            def order(fn):
+                n = re.findall(r'\d+', fn)
+                return (int(n[-1]) if n else 1 << 30, fn.lower())
+            for fn in sorted(os.listdir(bgdir), key=order):
                 if fn.lower().endswith(('.jpg', '.jpeg', '.png')):
                     try:
-                        self.PIX.append(pygame.image.load(os.path.join(bgdir, fn)).convert())
+                        s = pygame.image.load(os.path.join(bgdir, fn)).convert()
                     except pygame.error:
-                        pass
-        self.PIXA = [pygame.surfarray.array3d(s).swapaxes(0, 1).copy() for s in self.PIX]
+                        continue
+                    if s.get_width() > 1600:
+                        s = pygame.transform.smoothscale(s, (1600, max(1, round(s.get_height()*1600/s.get_width()))))
+                    self.PIX.append(fade_edges(pygame.surfarray.array3d(s).swapaxes(0, 1)))
+        self.PIXA = self.PIX
         self.bgI, self.bgD, self.bgR, self.bgU, self.bgT = 0, (0, 0, 1), (1, 0, 0), (0, 1, 0), 9.0
-        # view rays for the sky picture, one per 3 x 3 block of view pixels (about one per picture pixel), in camera
-        # coordinates (x right, y up, F ahead)
-        self.skyX = ((np.arange(VW//3)+.5)*VW/(VW//3)-CX)[None, :].astype(np.float32)
-        self.skyY = (CY-(np.arange(LH//3)+.5)*LH/(LH//3))[:, None].astype(np.float32)
+        # view rays for the sky picture, one per 2 x 2 block of view pixels, in camera coordinates (x right, y up, F ahead)
+        self.skyX = ((np.arange(VW//2)+.5)*2-CX)[None, :].astype(np.float32)
+        self.skyY = (CY-(np.arange(LH//2)+.5)*2)[:, None].astype(np.float32)
+        # during a warp the picture changes every frame and is red-shifted, so one ray per 4 x 4 pixels is enough
+        self.skyX4 = ((np.arange(VW//4)+.5)*VW/(VW//4)-CX)[None, :].astype(np.float32)
+        self.skyY4 = (CY-(np.arange(LH//4)+.5)*LH/(LH//4))[:, None].astype(np.float32)
         self.skyK, self.skyS = None, None
         self.bgSw = True  # True once this warp's picture change has happened
         self.BG = [] if self.PIX else [Obj(d=nm(d), r=r, t=make_neb(sd, a, b, c).convert()) for d, r, sd, a, b, c in neb]
@@ -1840,18 +1861,31 @@ class Game:
         e_ = 8-self.wt
         return cl((4-e_)/1.5 if e_ < 4 else (e_-4)/1.5, 0, 1)
 
+    def bg_scale(self):
+        """Size during a warp, as if flying through: the old picture grows to 3x, faster and faster, while it fades
+        (2.5-4 s); the new one starts at 0.35x at the midpoint and grows, slowing down, to full size as the warp ends."""
+        if self.st != 'warp':
+            return 1.0
+        e_ = 8-self.wt
+        if e_ < 4:
+            t = cl((e_-2.5)/1.5, 0, 1)
+            return 1+2*t*t
+        t = cl((e_-4)/4, 0, 1)
+        return .35+.65*(1-(1-t)*(1-t))
+
     def sky_pic(self, v):
         """Draw the current picture on a patch of the sky at infinity: the tangent plane one unit out along bgD, with bgR
         and bgU across it, so every point of the picture moves like a fixed direction. Each view
-        ray (one per 3 x 3 pixels) is intersected with that plane; the result is kept until the view or the picture changes."""
+        ray (one per 2 x 2 pixels) is intersected with that plane; the result is kept until the view or the picture changes."""
         cam = self.cam
-        key = (self.bgI, tuple(round(k, 5) for k in cam.r+cam.u+cam.f))
+        sc_ = self.bg_scale()
+        key = (self.bgI, round(sc_, 5), self.st == 'warp', tuple(round(k, 5) for k in cam.r+cam.u+cam.f))
         if key != self.skyK:
             A = self.PIXA[self.bgI % len(self.PIXA)]
             ih, iw = A.shape[:2]
-            W = 1.05
+            W = 1.05*sc_
             H = W*ih/iw
-            X, Y = self.skyX, self.skyY
+            X, Y = (self.skyX4, self.skyY4) if self.st == 'warp' else (self.skyX, self.skyY)
             loc = lambda d: (dot(d, cam.r), dot(d, cam.u), dot(d, cam.f))
             (d0, d1, d2), (r0, r1, r2), (u0, u1, u2) = loc(self.bgD), loc(self.bgR), loc(self.bgU)
             den = X*d0+Y*d1+F*d2
@@ -2753,7 +2787,7 @@ def to_logical(fx, fy):
 
 def main():
     global FONT_PATH
-    fullscreen = '--fullscreen' in sys.argv
+    fullscreen = '--windowed' not in sys.argv  # fullscreen unless asked for a window (--fullscreen still accepted)
     pygame.mixer.pre_init(SR, -16, 2, 1024)
     pygame.init()
     try:

@@ -20,7 +20,7 @@ DONE4 adds eight-second red-shift warps, off-chart enemy reinforcements, revised
 
 ## Python desktop version — Mac, Windows, and Linux
 
-`raiderz.py` is a standalone Python/Pygame port of `Raiderz.html` (Revision E1). Graphics and audio are generated locally, except the space background pictures, which it loads from the `backgrounds` folder next to `raiderz.py` (one picture per sector, cycling after each warp; without the folder it falls back to generated nebulae). The Python version does not need a browser, a web server, or the HTML file at runtime. `Raiderz.html` has the same pictures built in.
+`raiderz.py` is a standalone Python/Pygame port of `Raiderz.html` (Revision E1). Graphics and audio are generated locally, except the space background pictures, which it loads from the `backgrounds` folder next to `raiderz.py` (one picture per sector, cycling after each warp; without the folder it falls back to generated nebulae). Any JPEG or PNG in that folder is used, in number order (`Background2` before `Background10`, letter case ignored); each is shrunk to at most 1600 pixels wide and its edges are faded to black as it loads. The Python version does not need a browser, a web server, or the HTML file at runtime. `Raiderz.html` has its own built-in copies of the pictures (1600 pixels wide, edges already faded), so after changing the folder those copies have to be rebuilt for the browser version to match.
 
 The Mac/Windows setup uses **standard CPython 3.13**, with exactly two third-party Python dependencies pinned in [requirements.txt](requirements.txt): **Pygame 2.6.1** (window, input, fonts, SDL audio) and **NumPy 2.5.5** (graphics and sound synthesis). All other imports are Python standard-library modules. Binary wheels include the needed SDL libraries, so this setup does not require a compiler or a separate SDL installation.
 
@@ -47,11 +47,11 @@ For later launches, only these commands are needed:
 ```sh
 cd ~/git-projects/Raiderz
 .venv/bin/python raiderz.py
-# Optional: start fullscreen
-.venv/bin/python raiderz.py --fullscreen
+# Optional: start in a window instead of fullscreen
+.venv/bin/python raiderz.py --windowed
 ```
 
-On keyboards that reserve F11 for a macOS shortcut, use Fn/Globe-F11 or the `--fullscreen` option. Use Esc to leave fullscreen. Keep Terminal open while playing so any errors remain visible.
+The game starts fullscreen. On keyboards that reserve F11 for a macOS shortcut, use Fn/Globe-F11, or start with the `--windowed` option. Use Esc to leave fullscreen. Keep Terminal open while playing so any errors remain visible.
 
 ### Windows
 
@@ -72,8 +72,8 @@ For later launches, open PowerShell in the same folder and run:
 
 ```powershell
 .\.venv\Scripts\python.exe raiderz.py
-# Optional: start fullscreen
-.\.venv\Scripts\python.exe raiderz.py --fullscreen
+# Optional: start in a window instead of fullscreen
+.\.venv\Scripts\python.exe raiderz.py --windowed
 ```
 
 No environment activation or PowerShell execution-policy change is needed. If `py` is unavailable, use the full path to your installed Python 3.13 `python.exe` for the first two commands. Do not double-click `raiderz.py` to diagnose a failure: the window may close before you can read the error.
@@ -98,7 +98,7 @@ linux/install-launcher.sh
 
 The script is **Linux-only** and uses the system `python3`; install the distro packages for this launcher route. It points the launcher at wherever this folder is; re-run it if you move the folder.
 
-F11 toggles fullscreen, and Esc leaves it. Controls match the browser version: mouse, keyboard, joystick/gamepad (stick, button 1 fires, D-pad or W/S for speed), and touch on touchscreens. EXIT GAME closes the program. Sounds are generated when the game starts, which takes a second or two. When `Raiderz.html` changes, the Python port must be updated separately.
+The game starts fullscreen (add `--windowed` to start in a window). F11 toggles fullscreen, and Esc leaves it. Controls match the browser version: mouse, keyboard, joystick/gamepad (stick, button 1 fires, D-pad or W/S for speed), and touch on touchscreens. EXIT GAME closes the program. Sounds are generated when the game starts, which takes a second or two. When `Raiderz.html` changes, the Python port must be updated separately.
 
 ### Dependency troubleshooting
 
