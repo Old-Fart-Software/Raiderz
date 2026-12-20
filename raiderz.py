@@ -95,6 +95,47 @@ def hexc(c):
 
 
 # ---------------------------------------------------------------- 3D ship models
+GLOWC = {(255, 160, 74), (255, 106, 26), (255, 122, 42)}  # engine glow colours: Hawk, Raider, Striker
+
+
+def glow_prep(M):
+    """Engine glows: faces in a glow colour are self-lit at a flickering brightness (M.gl marks them), and each engine (glow
+    faces that share corners) gets a soft additive halo: M.gp = [(x, y, z, radius, colour)] in model units."""
+    M.gl = np.array([tuple(c) in GLOWC for _, c in M.f])
+    cs = []
+    for k, (ii, c) in enumerate(M.f):
+        if not M.gl[k]:
+            continue
+        hit = [q for q in cs if any(i in q['ix'] for i in ii)]
+        q = hit[0] if hit else {'ix': set(), 'col': tuple(c)}
+        if not hit:
+            cs.append(q)
+        for o in hit[1:]:
+            q['ix'] |= o['ix']
+            cs.remove(o)
+        q['ix'] |= set(ii)
+    M.gp = []
+    for q in cs:
+        vs = np.array([M.v[i] for i in q['ix']], float)
+        m = vs.mean(0)
+        M.gp.append((float(m[0]), float(m[1]), float(m[2]), float(np.linalg.norm(vs-m, axis=1).max()), q['col']))
+
+
+_HALO = []
+
+
+def halo_tex():
+    """A 128 x 128 radial glow, 1 at the centre, .45 at 35% out, 0 at the edge (as the browser's gradient)."""
+    if not _HALO:
+        n = 128
+        yy, xx = np.mgrid[0:n, 0:n]
+        r = np.hypot(xx-n/2+.5, yy-n/2+.5)/(n/2)
+        a = np.where(r < .35, 1-r/.35*.55, np.clip(.45*(1-(r-.35)/.65), 0, 1))
+        v = (np.clip(a, 0, 1)*255).astype(np.uint8)
+        _HALO.append(pygame.surfarray.make_surface(np.dstack([v, v, v]).swapaxes(0, 1)))
+    return _HALO[0]
+
+
 class Model:
     def __init__(self, s, r):
         self.v, self.f, self.s, self.r = [], [], s, r
@@ -336,8 +377,6 @@ def hawk_detail(M):
             else:
                 if i == 3:
                     d_pipe(M, k, 0, .5, 1, .5)  # a pipe belt around the hull
-                if i == 2:
-                    d_seam(M, k, 0, .35, 1, .35)  # panel seam just ahead of the orange band
                 if j in (0, 5, 8, 9) and i >= 2:
                     d_pipe(M, k, .5, 0, .5, 1)  # conduits along the sides and the belly
                 if j in (1, 4) and i == 2:
@@ -350,7 +389,7 @@ def hawk_detail(M):
             jo = (0 if y > 0 else 7) if x > 0 else (3 if y > 0 else 4)
             jh = (1 if y > 0 else 6) if x > 0 else (2 if y > 0 else 5)
             if i == 3:
-                d_pipe(M, k, 0, .12, 1, .12); d_pipe(M, k, 0, .88, 1, .88); d_seam(M, k, 0, .5, 1, .5)
+                d_pipe(M, k, 0, .12, 1, .12); d_pipe(M, k, 0, .88, 1, .88)
             if j == jo and 2 <= i <= 5:
                 d_pipe(M, k, .5, 0, .5, 1)
             if j == jh and i == 3:
@@ -368,7 +407,7 @@ def hawk_detail(M):
 
 
 def raider_detail(M, w0):
-    """Light gray panel lines (black barely shows on the Raider's dark hull), hatches, vents and pipes,
+    """No panel lines; light gray hatches and vents (black barely shows on the Raider's dark hull), pipes,
     and a red Z in a yellow ring on each wing, above and below; w0 = first wing face."""
     LG = (112, 120, 134)
     for k, (ii, _) in enumerate(M.f):
@@ -377,8 +416,6 @@ def raider_detail(M, w0):
         i, j = M.g[k]
         part = M.p.get(k)
         if part == 'top':
-            if i == 2:
-                d_seam(M, k, 0, .5, 1, .5, LG)  # a ring of panel seams
             if i == 3 and j % 4 == 2:
                 d_hatch(M, k, .2, .25, .8, .75, LG)  # access hatches
             if i == 2 and j in (11, 12):  # vents on the rear deck
@@ -386,14 +423,11 @@ def raider_detail(M, w0):
                     d_line(M, k, .2, v, .8, v, LG, .03)
         elif part == 'rim':
             d_pipe(M, k, 0, .5, 1, .5)  # a pipe around the hull's edge
-        elif isinstance(part, float) and i == 2:  # engines
-            for v in (.25, .5, .75):
-                d_seam(M, k, 0, v, 1, v, LG)
+        elif isinstance(part, float) and i == 2:  # engines: a pipe along each
             if j == (0 if part > 0 else 3):
                 d_pipe(M, k, .5, 0, .5, 1)
     for s_ in (0, 1):
         t, x = w0+s_, -2.33 if s_ else 2.33
-        d_seam(M, t, .85, .6, .85, 1, LG); d_seam(M, t, .14, .62, .14, 1, LG); d_seam(M, t, 0, .62, .14, .62, LG)  # slat and flap lines
         z_mark(M, t, on_plane(M, t, x, -.25), [1, 0, 0], [0, 0, 1], .38, 0)
         z_mark(M, w0+4+s_, on_plane(M, w0+4+s_, x, -.25), [-1, 0, 0], [0, 0, 1], .38, 0)
 
@@ -420,8 +454,6 @@ def striker_detail(M):
         if part == 'body':
             i, j = M.g[k]
             if i == 2:
-                for v in (.15, .42, .82):
-                    d_seam(M, k, 0, v, 1, v)  # panel seams
                 if j == 2:  # hatches on top
                     d_round(M, k, .5, .28, .14); d_square(M, k, .5, .55, .13); d_round(M, k, .5, .7, .1)
                 if j in (0, 4):  # sides
@@ -429,8 +461,6 @@ def striker_detail(M):
                     d_square(M, k, u, .3, .1); d_square(M, k, u, .6, .12); d_round(M, k, u, .72, .08); d_pipe(M, k, q, 0, q, 1)
                 if j == 7:  # belly
                     d_square(M, k, .5, .3, .15); d_round(M, k, .5, .6, .15)
-            if i == 5 and j in (2, 7):
-                d_seam(M, k, 0, .5, 1, .5)
         else:
             d_seam(M, k, 0, .1, 1, .1)  # leading-edge slat
             if part[1] == 0:  # flap, access panels
@@ -472,9 +502,9 @@ def draw_deco(surf, dk, ii, X, Y, sh, k, fc, vs):
         if len(e) < 6:
             if len(e) == 5 and e[4] != vs:
                 continue
-            p, q, cc, lw = (X[e[0]], Y[e[0]]), (X[e[1]], Y[e[1]]), e[2], e[3]*k
+            p, q, cc, lw = (X[e[0]], Y[e[0]]), (X[e[1]], Y[e[1]]), e[2], e[3]*k*.5  # panel lines at half width
         else:
-            p, q, cc, lw = at(e[0], e[1]), at(e[2], e[3]), e[4], e[5]*k
+            p, q, cc, lw = at(e[0], e[1]), at(e[2], e[3]), e[4], e[5]*k*.5
         t = al*min(1.0, lw)
         col = tuple(int(fc[n]+(min(255, cc[n]*sh)-fc[n])*t) for n in range(3))
         wd = max(1, round(lw))
@@ -532,6 +562,7 @@ def build_models():
               else '#8f96a2' if i == 5 else '#6f7682')
     box(HK, 0, 0, -4.6, .62, .1, .1, '#6f7682')
     hawk_detail(HK)
+    HK.ne = True  # no panel lines: no seams, and no dark face outlines
 
     RD = Model(16, 75)  # oval raider: flat bottom, rounded top, canopy near the nose
     oval(RD, 1, 1.8, 4.4, .95, -.35, 16, [.3, .55, .75, .9, 1],
@@ -562,12 +593,14 @@ def build_models():
     mir(RD, [up[1], up[2], dn[2], dn[1]], '#59606f'); mir(RD, [up[0], up[3], dn[3], dn[0]], '#59606f')
     mir(RD, [up[2], up[3], dn[3], dn[2]], '#b8352c')
     raider_detail(RD, w0)
+    RD.ne = True  # no panel lines: no seams, and no dark face outlines
 
     XW = Model(15, 70)  # forward-swept X-wing fighter
     # tubular fuselage with a pointed nose and a red band, plus a raised bubble canopy
     lathe(XW, 0, 0, 0, .72, .6, [(-4, 0), (-4, .85), (-3.8, 1), (1.85, 1), (2.15, 1), (3.2, .82), (4.4, .45), (5.4, 0)], 10,
           lambda i, j: '#c0322b' if i == 4 else ('#8c9aa9' if j % 2 else '#6d7b8a') if i >= 5 else ('#7b8a99' if j % 2 else '#717f8e'))
     XW.p.update((k, 'body') for k in range(len(XW.f)))
+    XW.nef = set(range(len(XW.f)))  # the round fuselage has no panel lines (no seams, no dark face outlines)
     ell(XW, 0, .46, 2.68, .38, .44, 1.15, 10, 6, .6, lambda i, j: '#6fb4e8' if i >= 4 else '#2f6fa5')
     xms = [(-1.1, 0), (-1.1, .8), (-1, 1), (.6, 1), (.85, .6), (1.1, 0)]  # wingtip missile
     lathe(XW, 0, 0, 0, .58, .5, [(-4.75, 0), (-4.75, .72), (-4.82, 1), (-3.95, 1), (-3.95, 0)], 12,
@@ -720,6 +753,8 @@ def build_models():
                 d_pipe(SBM, k, .5, 0, .5, 1)
     for M in (HK, RD, XW, SBM):
         M.finish()
+    for M in (HK, RD, XW):
+        glow_prep(M)
     return HK, RD, XW, SBM
 
 
@@ -727,7 +762,33 @@ HK, RD, XW, SBM = build_models()
 TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=2),
       Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=1),
       Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=3)]
-LT = np.array(nm((.5, .8, -.3)))
+LT0 = np.array(nm((.5, .8, -.3)))  # light direction with no background picture, and for the How To Play models
+
+
+def shade_np(n, vv, L):
+    """Lighting. Each face is lit on the side facing the viewer: a dark side with fill light (.34, plus up to .2 more
+    toward the viewer), the main light (.62 x the cosine to it) and a shiny highlight (Blinn-Phong, power 12, .5).
+    n: unit face normals (k x 3), vv: vectors from the faces to the viewer, L: unit direction to the light.
+    Returns (brightness, highlight) arrays."""
+    V = vv/(np.linalg.norm(vv, axis=1)[:, None]+1e-12)
+    nn = np.where(((n*V).sum(1) < 0)[:, None], -n, n)
+    df = np.maximum(0, nn@L)
+    sh = .34+.2*(nn*V).sum(1)+.62*df
+    hv = L[None, :]+V
+    hv /= (np.linalg.norm(hv, axis=1)[:, None]+1e-12)
+    return sh, np.where(df > 0, .5*np.maximum(0, (nn*hv).sum(1))**12, 0)
+
+
+def bright_spot(A):
+    """(u, v) of the brightest region of a picture (h x w x 3, edges already faded), 0..1 across and down."""
+    h, w = A.shape[:2]
+    L = A[..., 0]*.3+A[..., 1]*.59+A[..., 2]*.11
+    gy, gx = 18, 32
+    L = L[:h//gy*gy, :w//gx*gx].reshape(gy, h//gy, gx, w//gx).mean(axis=(1, 3))
+    P = np.pad(L, 1, mode='edge')
+    B = sum(P[dy:dy+gy, dx:dx+gx] for dy in range(3) for dx in range(3))
+    j, i = np.unravel_index(int(np.argmax(B)), B.shape)
+    return (i+.5)/gx, (j+.5)/gy
 
 
 # ---------------------------------------------------------------- audio synthesis
@@ -1388,6 +1449,8 @@ class Game:
                         s = pygame.transform.smoothscale(s, (1600, max(1, round(s.get_height()*1600/s.get_width()))))
                     self.PIX.append(fade_edges(pygame.surfarray.array3d(s).swapaxes(0, 1)))
         self.PIXA = self.PIX
+        self.BGL = [bright_spot(a) for a in self.PIX]  # where the light comes from in each picture
+        self.LT = LT0
         self.bgI, self.bgD, self.bgR, self.bgU, self.bgT = 0, (0, 0, 1), (1, 0, 0), (0, 1, 0), 9.0
         # view rays for the sky picture, one per 2 x 2 block of view pixels, in camera coordinates (x right, y up, F ahead)
         self.skyX = ((np.arange(VW//2)+.5)*2-CX)[None, :].astype(np.float32)
@@ -1470,6 +1533,7 @@ class Game:
         self.cam.r, self.cam.u, self.cam.f = (1, 0, 0), (0, 1, 0), (0, 0, 1)
         self.bgI, self.bgD, self.bgR, self.bgU, self.bgT = 0, (0, 0, 1), (1, 0, 0), (0, 1, 0), 9.0
         self.skyK = None
+        self.bg_light()
         self.st, self.rsh = 'play', 0.0
         self.audio.stop_music()
         self.audio.play_music('valk')
@@ -1481,7 +1545,8 @@ class Game:
             d = nm(ad(ad(mul(c.r, rnd(-1, 1)), c.u, rnd(-.4, .4)), c.f, rnd(.4, 1)))
             p = ad(c.p, d, dist)
             e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=TY[t].hp*self.skill, mhp=TY[t].hp*self.skill, cd=rnd(1, 3),
-                    mode='atk', mt=0.0, bd=(0, 0, 1), dead=False, jt=0.0, jx=0.0, jy=0.0, js=1.0, sm=1.0)
+                    mode='atk', mt=0.0, bd=(0, 0, 1), dead=False, jt=0.0, jx=0.0, jy=0.0, js=1.0, sm=1.0,
+                    gI=1.0, gk=1.0, gt=0.0, gb=0.0)
             turn(e, 0, 0, 0)
             self.EN.append(e)
 
@@ -1617,7 +1682,14 @@ class Game:
             e.jt = min(e.jt, .3)
             e.jx = e.jy = 0.0
             e.js = 1.0
+        s0 = e.sm
         e.sm += (e.js-e.sm)*min(1, dt*2.5)
+        # engine glow: a random flicker (a new target brightness every 0.04-0.14 s), flaring up to 1.9x while speeding up
+        e.gt -= dt
+        if e.gt <= 0:
+            e.gt, e.gk = rnd(.04, .14), rnd(.6, 1)
+        e.gI += (e.gk*(1+.9*e.gb)-e.gI)*min(1, dt*18)
+        e.gb = max(e.gb*math.exp(-dt*3), cl((e.sm-s0)/max(dt, 1e-4)*2, 0, 1))
         lx, ly, lz = dot(w, e.r), dot(w, e.u), dot(w, e.f)
         if lz < 0 and abs(lx) < .3:
             lx = -1 if lx < 0 else 1
@@ -1870,9 +1942,15 @@ class Game:
         a, b, cc = W[M.idx[:, 0]], W[M.idx[:, 1]], W[M.idx[:, 2]]
         n = np.cross(b-a, cc-a)
         n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
-        sh = .5+.6*np.abs(n@LT)
+        sh, sp = shade_np(n, np.array(c.p)-a, self.LT)
         seen = ((np.array(c.p)-a)*n).sum(1) > 0  # the viewer is on the side each face's normal points to
-        col = np.minimum(255, M.cols*sh[:, None]).astype(int)
+        col = np.minimum(255, M.cols*sh[:, None]+255*sp[:, None]).astype(int)
+        base = getattr(e, 'b', False)
+        gl = getattr(M, 'gl', None)
+        gI = getattr(e, 'gI', 1.0)
+        if gl is not None and not base:  # engine glow: self-lit, whiter when bright
+            gc = M.cols[gl]
+            col[gl] = np.minimum(255, gc*min(gI, 1)+(255-gc)*max(0, gI-1)*.6).astype(int)
         PXl, PYl = PX.tolist(), PY.tolist()
         faces = M.faces
         for k in np.nonzero(ok)[0][np.argsort(-zm[ok])].tolist():
@@ -1880,10 +1958,28 @@ class Game:
             cc_ = col[k]
             fc = (int(cc_[0]), int(cc_[1]), int(cc_[2]))
             pygame.draw.polygon(surf, fc, pts)
-            pygame.draw.polygon(surf, (fc[0]*45//100, fc[1]*45//100, fc[2]*45//100), pts, 1)
+            if not (getattr(M, 'ne', False) or k in getattr(M, 'nef', ()) or (gl is not None and gl[k])):  # no panel lines
+                pygame.draw.polygon(surf, (fc[0]*62//100, fc[1]*62//100, fc[2]*62//100), pts, 1)
             dk = M.d.get(k)
             if dk:
                 draw_deco(surf, dk, faces[k], PXl, PYl, float(sh[k]), M.s*F/float(z[faces[k][0]]), fc, 1 if seen[k] else -1)
+        if getattr(M, 'gp', None) and not base:  # engine halos, seen mostly from behind
+            for gx, gy, gz, gr, gcol in M.gp:
+                wp = ad(ad(ad(e.p, e.r, gx*M.s), e.u, gy*M.s), e.f, gz*M.s)
+                px, py, pz = self.pr(wp)
+                if pz < 2:
+                    continue
+                vis = cl(-dot(nm(sub(c.p, wp)), e.f)*1.4+.25, 0, 1)
+                if vis <= 0:
+                    continue
+                R = min(900, gr*M.s*F/pz*(1.6+1.2*gI))
+                n = int(2*R)
+                if n < 2:
+                    continue
+                al = .5*vis*min(1.6, gI)
+                spr = pygame.transform.smoothscale(halo_tex(), (n, n))
+                spr.fill(tuple(min(255, int(k*al)) for k in gcol), special_flags=pygame.BLEND_RGB_MULT)
+                surf.blit(spr, (int(px-R), int(py-R)), special_flags=pygame.BLEND_RGB_ADD)
 
     def draw_nebula(self, v, tex, x, y, size, h=None, a=1.0):
         """Add tex to v, scaled to size x h (h defaults to size) at x, y, with brightness a; only the visible part is scaled."""
@@ -1914,6 +2010,18 @@ class Game:
         c = self.cam
         self.bgI, self.bgD, self.bgR, self.bgU = (self.bgI+1) % len(self.PIX), tuple(c.f), tuple(c.r), tuple(c.u)
         self.bgSw, self.skyK = True, None
+        self.bg_light()
+
+    def bg_light(self):
+        """Point the light at the brightest part of the current picture, where it sits in the sky."""
+        if not self.PIX:
+            self.LT = LT0
+            return
+        A = self.PIX[self.bgI % len(self.PIX)]
+        u, v = self.BGL[self.bgI % len(self.PIX)]
+        W = 1.05
+        H = W*A.shape[0]/A.shape[1]
+        self.LT = np.array(nm(ad(ad(self.bgD, self.bgR, (2*u-1)*W), self.bgU, (1-2*v)*H)))
 
     def bg_alpha(self):
         """During a warp (8 s) the picture fades out from 2.5 s, as the red shift reaches full, to the 4 s midpoint, where
@@ -2406,7 +2514,7 @@ class Game:
         if st == 'title':
             shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
             T('RAIDERZ', 380, 110, '#5dff7a')
-            T('Revision E2', 418, 24, '#7fe8ff')
+            T('Revision E3', 418, 24, '#7fe8ff')
             T('Hunt down the enemy fleets.', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
@@ -2655,16 +2763,17 @@ class Game:
         a, b, c = P[M.idx[:, 0]], P[M.idx[:, 1]], P[M.idx[:, 2]]
         n = np.cross(b-a, c-a)
         n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
-        sh = .5+.6*np.abs(n@np.array([LT[0], LT[1], -LT[2]]))
+        sh, sp = shade_np(n, np.array([0, 0, -d])-a, np.array([LT0[0], LT0[1], -LT0[2]]))
         seen = ((np.array([0, 0, -d])-a)*n).sum(1) > 0  # the viewer is on the side each face's normal points to
-        col = np.minimum(255, M.cols*sh[:, None]).astype(int)
+        col = np.minimum(255, M.cols*sh[:, None]+255*sp[:, None]).astype(int)
         s = self.screen
         s.set_clip(r)
         for k in np.argsort(-zm).tolist():
             pts = [(SX[i], SY[i]) for i in M.faces[k]]
             fc = (int(col[k][0]), int(col[k][1]), int(col[k][2]))
             pygame.draw.polygon(s, fc, pts)
-            pygame.draw.polygon(s, (fc[0]*45//100, fc[1]*45//100, fc[2]*45//100), pts, 1)
+            if not (getattr(M, 'ne', False) or k in getattr(M, 'nef', ())):  # no panel lines on the Hawk, Raider, Striker body
+                pygame.draw.polygon(s, (fc[0]*62//100, fc[1]*62//100, fc[2]*62//100), pts, 1)
             dk = M.d.get(k)
             if dk:
                 draw_deco(s, dk, M.faces[k], SX, SY, float(sh[k]), M.s*v.k/(d+float(P[M.faces[k][0], 2])), fc, 1 if seen[k] else -1)
