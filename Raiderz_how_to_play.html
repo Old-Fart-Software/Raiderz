@@ -206,12 +206,11 @@ function hawkDetail(M){const GR=[88,80,66];
   if(f.p=='n'){// nose
    if(lt<170){if(c[2]>c[0]){if(j>2)dLine(f,0,0,0,1,DPG,.04);if(i==5)dLine(f,0,0,1,0,DPG,.04)}}// canopy frame
    else{if(i==3)dPipe(f,0,.5,1,.5);// a pipe belt around the hull
-    if(i==2)dSeam(f,0,.35,1,.35);// panel seam just ahead of the orange band
     if((j==0||j==5||j==8||j==9)&&i>=2)dPipe(f,.5,0,.5,1);// conduits along the sides and the belly
     if((j==1||j==4)&&i==2)dHatch(f,.22,.25,.78,.7);// access hatches
     if((j==7||j==10)&&i==4)for(const v of[.3,.45,.6])dSeam(f,.25,v,.75,v)}}// belly vent grilles
   else if(f.p){const[x,y]=f.p,jo=x>0?(y>0?0:7):(y>0?3:4),jh=x>0?(y>0?1:6):(y>0?2:5);// pods: jo faces outboard, jh away from the spine
-   if(i==3){dPipe(f,0,.12,1,.12);dPipe(f,0,.88,1,.88);dSeam(f,0,.5,1,.5)}
+   if(i==3){dPipe(f,0,.12,1,.12);dPipe(f,0,.88,1,.88)}
    if(j==jo&&i>=2&&i<=5)dPipe(f,.5,0,.5,1);
    if(j==jh&&i==3){dHatch(f,.2,.25,.8,.4);dHatch(f,.2,.6,.8,.72)}}
   if(lt<170)return;const w=f.c;
@@ -219,17 +218,15 @@ function hawkDetail(M){const GR=[88,80,66];
   if(hs(k,3)<.45){const u=.15+.7*hs(k,4),v0=.5+.5*hs(k,5);dLine(f,u,v0,u+.06*(hs(k,6)-.5),Math.max(0,v0-.35-.5*hs(k,7)),mixc(w,GR,.35),.045)}
   for(let n=0;n<3;n++)if(hs(k,10+n)<.3){const u=.15+.7*hs(k,20+n),v=.15+.7*hs(k,30+n),a=hs(k,40+n)*6.283,l=.05+.05*hs(k,50+n);
    dLine(f,u-Math.cos(a)*l,v-Math.sin(a)*l,u+Math.cos(a)*l,v+Math.sin(a)*l,mixc(w,[96,100,108],.6),.03)}})}
-// Raider: light gray panel lines (black barely shows on its dark hull), hatches, vents and pipes,
+// Raider: no panel lines; light gray hatches and vents (black barely shows on its dark hull), pipes,
 // and a red Z in a yellow ring on each wing, above and below; w0 = first wing face
 function raiderDetail(M,w0){const LG=[112,120,134];
  for(const f of M.f){if(!f.g||f.i.length<4)continue;const[i,j]=f.g;
-  if(f.p=='top'){if(i==2)dSeam(f,0,.5,1,.5,LG);// a ring of panel seams
-   if(i==3&&j%4==2)dHatch(f,.2,.25,.8,.75,LG);// access hatches
+  if(f.p=='top'){if(i==3&&j%4==2)dHatch(f,.2,.25,.8,.75,LG);// access hatches
    if(i==2&&(j==11||j==12))for(const v of[.25,.45,.65])dLine(f,.2,v,.8,v,LG,.03)}// vents on the rear deck
   else if(f.p=='rim')dPipe(f,0,.5,1,.5);// a pipe around the hull's edge
-  else if(typeof f.p=='number'&&i==2){for(const v of[.25,.5,.75])dSeam(f,0,v,1,v,LG);if(j==(f.p>0?0:3))dPipe(f,.5,0,.5,1)}}// engines
+  else if(typeof f.p=='number'&&i==2){if(j==(f.p>0?0:3))dPipe(f,.5,0,.5,1)}}// engines: a pipe along each
  for(const s of[0,1]){const t=M.f[w0+s],x=s?-2.33:2.33;
-  dSeam(t,.85,.6,.85,1,LG);dSeam(t,.14,.62,.14,1,LG);dSeam(t,0,.62,.14,.62,LG);// slat and flap lines
   zMark(M,t,onPlane(M,t,x,-.25),[1,0,0],[0,0,1],.38,0);const b=M.f[w0+4+s];zMark(M,b,onPlane(M,b,x,-.25),[-1,0,0],[0,0,1],.38,0)}}
 // Striker: jet-fighter wing panels (slats, flaps, ailerons, access panels), round and square hatches and seams on the body, the red
 // Z in a yellow ring on the white wing stripes (on top of the upper wings, under the lower ones), and battle wear: patchy grime,
@@ -241,11 +238,9 @@ function strikerDetail(M){const GR=[70,66,60];
   if(!(p=='body'||p&&p[0]=='w')||f.i.length<4)return;
   if(hs(k,3)<.3)dSmudge(M,f,k,.3+.4*hs(k,5),.3+.4*hs(k,6),w);
   if(p=='body'){const[i,j]=f.g;
-   if(i==2){for(const v of[.15,.42,.82])dSeam(f,0,v,1,v);// panel seams
-    if(j==2){dRound(M,f,.5,.28,.14);dSquare(M,f,.5,.55,.13);dRound(M,f,.5,.7,.1)}// hatches on top
+   if(i==2){if(j==2){dRound(M,f,.5,.28,.14);dSquare(M,f,.5,.55,.13);dRound(M,f,.5,.7,.1)}// hatches on top
     if(j==0||j==4){const u=j?.55:.45,q=j?.2:.8;dSquare(M,f,u,.3,.1);dSquare(M,f,u,.6,.12);dRound(M,f,u,.72,.08);dPipe(f,q,0,q,1)}// sides
-    if(j==7){dSquare(M,f,.5,.3,.15);dRound(M,f,.5,.6,.15)}}// belly
-   if(i==5&&(j==2||j==7))dSeam(f,0,.5,1,.5)}
+    if(j==7){dSquare(M,f,.5,.3,.15);dRound(M,f,.5,.6,.15)}}}// belly
   else{dSeam(f,0,.1,1,.1);// leading-edge slat
    if(p[1]==0){dSeam(f,.15,.78,1,.78);dSeam(f,.15,.78,.15,1);dHatch(f,.3,.35,.6,.55);dHatch(f,.7,.3,.88,.42);dRound(M,f,.45,.66,.06)}// flap, access panels
    if(p[1]==1){dSeam(f,0,.78,1,.78);dSeam(f,.45,.78,.45,1);// flap and aileron
@@ -258,10 +253,11 @@ function strikerDetail(M){const GR=[70,66,60];
   if(hs(k,4)<.16)dBurn(M,f,k,.3+.4*hs(k,7),.3+.4*hs(k,8),w)})}
 // draws a face's d lines over it, shaded like the face: Q = the model's projected vertices, k = pixels per model unit, vs = the side of
 // the face's normal it is seen from; fades out with distance
+// panel detail lines, drawn at half their model width so they read as fine seams
 function deco(x,f,Q,sh,k,vs){const al=Math.min(1,(k-7)/7);if(al<=0)return;const[a,b,c,d]=f.i.map(i=>Q[i]),at=(u,v)=>[0,1].map(n=>a[n]*(1-u)*(1-v)+b[n]*u*(1-v)+c[n]*u*v+d[n]*(1-u)*v),
  ow=x.lineWidth,os=x.strokeStyle,oc=x.lineCap,oa=x.globalAlpha;x.lineCap='round';x.globalAlpha=al;
  for(const e of f.d){const m=e.length<6;if(m&&e[4]&&e[4]!=vs)continue;const p=m?Q[e[0]]:at(e[0],e[1]),q=m?Q[e[1]]:at(e[2],e[3]),cc=m?e[2]:e[4];
-  x.lineWidth=(m?e[3]:e[5])*k;x.strokeStyle=`rgb(${cc.map(t=>Math.min(255,t*sh|0))})`;x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke()}
+  x.lineWidth=(m?e[3]:e[5])*k*.5;x.strokeStyle=`rgb(${cc.map(t=>Math.min(255,t*sh|0))})`;x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke()}
  x.lineWidth=ow;x.strokeStyle=os;x.lineCap=oc;x.globalAlpha=oa}
 const POD=[[-2.4,0],[-2,.55],[-1.6,.85],[-1.2,1],[.8,1],[1.1,1],[1.6,.85],[2,.55],[2.4,0]];// original pod length, tube with pointed ends
 const HK=MS(14,85);// modular spine freighter-fighter: football nose, round pods
@@ -271,7 +267,7 @@ lathe(HK,0,0,-1.2,.35,.35,[[-3.4,0],[-3.4,1],[-1.1,1],[1.1,1],[3.4,1],[3.4,0]],1
 for(const x of[-1.2,1.2]){for(const z of[.6,-2.6])box(HK,x,0,z,.09,.55,.09,'#6f7682');for(const y of[-.75,.75]){const a=HK.f.length;lathe(HK,x,y,-1,.5,.5,POD,8,i=>i==4?'#e07a1a':'#d8dade');tag(a,[x,y])}}
 // two bell-shaped rocket engines on a thrust frame, glowing inside the bells: profile from the bell's inner glow, out to its rim, in to the throat and up the chamber
 const BELL=[[-.55,0],[-1.05,1],[-.85,.86],[-.6,.66],[-.4,.5],[-.22,.4],[-.1,.46],[.35,.56],[.55,.4],[.65,0]];
-for(const x of[-.62,.62])lathe(HK,x,0,-5,.55,.55,BELL,10,(i,j)=>i==0?'#ffa04a':i<=4?(j%2?'#555b66':'#5d636e'):i==5?'#8f96a2':'#6f7682');box(HK,0,0,-4.6,.62,.1,.1,'#6f7682');hawkDetail(HK)}
+for(const x of[-.62,.62])lathe(HK,x,0,-5,.55,.55,BELL,10,(i,j)=>i==0?'#ffa04a':i<=4?(j%2?'#555b66':'#5d636e'):i==5?'#8f96a2':'#6f7682');box(HK,0,0,-4.6,.62,.1,.1,'#6f7682');hawkDetail(HK);HK.ne=1}// ne: no panel lines (face edges in the face's own colour)
 // oval raider: flat bottom, rounded top, canopy near the nose
 const oval=(M,cz,rx,rz,h,lo,seg,rr,cf,tp=0)=>{const b=M.v.length;M.v.push([0,h,cz]);
  for(const p of rr)for(let j=0;j<seg;j++){const a=j/seg*6.2832;M.v.push([Math.cos(a)*rx*p*(1-tp*Math.sin(a)),h*Math.pow(1-p*p,.55),cz+Math.sin(a)*rz*p])}
@@ -293,10 +289,10 @@ for(const x of[-.75,-.42,.42,.75])lathe(RD,x,-.47,3.0,.13,.13,MSL,6,(i,j)=>i>=4?
 {const W=[[.25,-3.25,.11],[1.5,.8,.11],[3.3,1,.06],[3.3,-.4,.06]],up=W.map(([x,z,t])=>[x,-.17+t,z]),dn=W.map(([x,z,t])=>[x,-.17-t,z]),
  L=(a,b)=>[a[0]+(b[0]-a[0])*.82,a[1]+(b[1]-a[1])*.82,a[2]+(b[2]-a[2])*.82],m1=L(up[1],up[2]),m0=L(up[0],up[3]);
  const w0=RD.f.length;mir(RD,[up[0],up[1],m1,m0],'#454c5b');mir(RD,[m1,up[2],up[3],m0],'#b8352c');mir(RD,dn,'#2c313c');
- mir(RD,[up[1],up[2],dn[2],dn[1]],'#59606f');mir(RD,[up[0],up[3],dn[3],dn[0]],'#59606f');mir(RD,[up[2],up[3],dn[3],dn[2]],'#b8352c');raiderDetail(RD,w0)}
+ mir(RD,[up[1],up[2],dn[2],dn[1]],'#59606f');mir(RD,[up[0],up[3],dn[3],dn[0]],'#59606f');mir(RD,[up[2],up[3],dn[3],dn[2]],'#b8352c');raiderDetail(RD,w0);RD.ne=1}// ne: no panel lines
 const XW=MS(15,70);// forward-swept X-wing fighter
 // tubular fuselage with a pointed nose and a red band, plus a raised bubble canopy
-lathe(XW,0,0,0,.72,.6,[[-4,0],[-4,.85],[-3.8,1],[1.85,1],[2.15,1],[3.2,.82],[4.4,.45],[5.4,0]],10,(i,j)=>i==4?'#c0322b':i>=5?(j%2?'#8c9aa9':'#6d7b8a'):(j%2?'#7b8a99':'#717f8e'));for(const f of XW.f)f.p='body';
+lathe(XW,0,0,0,.72,.6,[[-4,0],[-4,.85],[-3.8,1],[1.85,1],[2.15,1],[3.2,.82],[4.4,.45],[5.4,0]],10,(i,j)=>i==4?'#c0322b':i>=5?(j%2?'#8c9aa9':'#6d7b8a'):(j%2?'#7b8a99':'#717f8e'));for(const f of XW.f){f.p='body';f.ne=1}// ne: the round fuselage has no panel lines
 ell(XW,0,.46,2.68,.38,.44,1.15,10,6,.6,i=>i>=4?'#6fb4e8':'#2f6fa5');
 lathe(XW,0,0,0,.58,.5,[[-4.75,0],[-4.75,.72],[-4.82,1],[-3.95,1],[-3.95,0]],12,i=>i==0?'#ff7a2a':'#444b54');// round exhaust nozzle with a round glow
 const XMS=[[-1.1,0],[-1.1,.8],[-1,1],[.6,1],[.85,.6],[1.1,0]];// wingtip missile
@@ -364,6 +360,8 @@ const SBM=MS(11,0);
   for(let k=a;k<SBM.f.length;k++){const f=SBM.f[k];if(f.i.length<4)continue;dSeam(f,0,.5,1,.5);if(f.g[1]==0)dPipe(f,.5,0,.5,1)}}}
   const MODELS={HK,RD,XW,SBM};
   const LT=(()=>{const v=[.5,.8,-.3],l=Math.hypot(...v);return v.map(k=>k/l)})();
+  // lighting, as in the game: a dark side with a little fill light, the main light and a shiny highlight (Blinn-Phong)
+  const shade=(n,vv,L)=>{const D=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],N=a=>{const l=Math.hypot(...a)||1;return a.map(k=>k/l)},V=N(vv),nn=D(n,V)<0?n.map(k=>-k):n,df=Math.max(0,D(nn,L)),h=N([L[0]+V[0],L[1]+V[1],L[2]+V[2]]);return[.34+.2*D(nn,V)+.62*df,df>0?.5*Math.pow(Math.max(0,D(nn,h)),12):0]};
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const views=[...document.querySelectorAll('canvas.m')].map((cv,i)=>{
     const M=MODELS[cv.dataset.m],s=M.s,V=M.v.map(v=>v.map(k=>k*s));
@@ -393,11 +391,11 @@ const SBM=MS(11,0);
     if(o.fw!==W||o.fh!==H){o.fw=W;o.fh=H;o.k=fit(o,W,H,d)}
     const k=o.k,S=P.map(([x,y,z])=>{const q=k/(d+z);return[W/2+x*q,H/2-y*q,z]});
     const fl=M.f.map(f=>{let z=0;for(const i of f.i)z+=S[i][2];return[z/f.i.length,f]}).sort((a,b)=>b[0]-a[0]);
-    g.lineWidth=Math.max(1,W/400);g.strokeStyle='rgba(0,0,0,.55)';g.lineJoin='round';
+    g.lineWidth=Math.max(.6,W/650);g.strokeStyle='rgba(0,0,0,.55)';g.lineJoin='round';
     for(const[,f]of fl){const[a,b,c]=f.i.map(i=>P[i]);
       const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],nl=Math.hypot(...n)||1;
-      const sh=.5+.6*Math.abs((n[0]*LT[0]+n[1]*LT[1]-n[2]*LT[2])/nl);
-      g.fillStyle='rgb('+f.c.map(x=>Math.min(255,x*sh|0))+')';g.beginPath();f.i.forEach((i,j)=>j?g.lineTo(S[i][0],S[i][1]):g.moveTo(S[i][0],S[i][1]));g.closePath();g.fill();g.stroke();if(f.d)deco(g,f,S,sh,M.s*k/(d+S[f.i[0]][2]),n[2]*(-d-a[2])-n[0]*a[0]-n[1]*a[1]>0?1:-1)}
+      const[sh,sp]=shade([n[0]/nl,n[1]/nl,n[2]/nl],[-a[0],-a[1],-d-a[2]],[LT[0],LT[1],-LT[2]]);
+      g.fillStyle='rgb('+f.c.map(x=>Math.min(255,x*sh+255*sp|0))+')';g.strokeStyle=M.ne||f.ne?g.fillStyle:'rgba(0,0,0,.55)';g.beginPath();f.i.forEach((i,j)=>j?g.lineTo(S[i][0],S[i][1]):g.moveTo(S[i][0],S[i][1]));g.closePath();g.fill();g.stroke();if(f.d)deco(g,f,S,sh,M.s*k/(d+S[f.i[0]][2]),n[2]*(-d-a[2])-n[0]*a[0]-n[1]*a[1]>0?1:-1)}
   };
   let last=0;
   const tick=now=>{const dt=Math.min(.05,(now-last)/1000||0);last=now;
