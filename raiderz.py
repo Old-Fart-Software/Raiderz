@@ -124,6 +124,12 @@ def glow_prep(M):
 _HALO = []
 
 
+def ab_start(e):
+    """Start an afterburner burn in a random hard-turn direction."""
+    a = rnd(0, 6.283)
+    e.ab, e.ax, e.ay = rnd(1.4, 2), math.cos(a)*1.6, math.sin(a)*1.6
+
+
 def halo_tex():
     """A 128 x 128 radial glow, 1 at the centre, .45 at 35% out, 0 at the edge (as the browser's gradient)."""
     if not _HALO:
@@ -1115,6 +1121,11 @@ def render_sfx():
         w1 = filt(noise(int(d*SR)), 'lowpass', ramp3(120, 1000, 150, 2.5, 5.5, 8, d))*ramp3(.05, 1.2, .01, 2.5, 5.5, 8, d)
         w2 = osc('sawtooth', ramp3(28, 75, 30, 2.5, 5.5, 8, d))*ramp3(.02, .18, .01, 2.5, 5.5, 8, d)
         S['warp'] = np.tanh(w1+w2)
+    # an enemy lighting its afterburners: a whoosh over a low bass rumble (2.6 s, made by tools/make_enemy_sounds.py)
+    ab = recording('afterburner.wav')
+    if ab is not None:
+        a, rate = ab
+        S['burn'] = np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
     S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
     n = int(.47*SR)
@@ -1126,7 +1137,8 @@ def render_sfx():
 
 class Audio:
     """Pre-renders every sound on a background thread; plays them through pygame.mixer."""
-    MUSIC, AMB_A, AMB_B, SIREN = 0, 1, 2, 3
+    MUSIC, AMB_A, AMB_B, SIREN, WH_A, WH_B = 0, 1, 2, 3, 4, 5
+    WHR = (.75, .87, 1.0, 1.15, 1.3)  # playback rates of the enemy engine loop, for the Doppler pitch
 
     def __init__(self):
         self.ok = pygame.mixer.get_init() is not None
@@ -1137,12 +1149,13 @@ class Audio:
         self.nFT = 0.0
         self.nBp = 0.0
         self.pending_music = None
+        self.wh, self.wh_k, self.wh_ch = {}, None, 0
         if not self.ok:
             return
         self.stereo = pygame.mixer.get_init()[2] >= 2
         pygame.mixer.set_num_channels(32)
-        pygame.mixer.set_reserved(4)
-        self.ch = [pygame.mixer.Channel(i) for i in range(4)]
+        pygame.mixer.set_reserved(6)
+        self.ch = [pygame.mixer.Channel(i) for i in range(6)]
         threading.Thread(target=self._render, daemon=True).start()
 
     def _mk(self, a):
@@ -1159,6 +1172,13 @@ class Audio:
             for lv in range(11):
                 self.amb[lv] = self._mk(amb_loop(lv/10, L=8.0))
             self.snd['siren'] = self._mk(siren_loop())
+            wr = recording('enemy-whoosh.wav')  # the rush of enemy engines: a 4 s seamless loop, at each Doppler rate
+            if wr is not None:
+                a, rate = wr
+                a2 = np.append(a, a[0])
+                for k, r in enumerate(self.WHR):
+                    m = int(round(len(a)*SR/rate/r))
+                    self.wh[k] = self._mk(np.interp(np.arange(m)*(len(a)/m), np.arange(len(a2)), a2))
             self.blips = [self._mk(blip()) for _ in range(20)]
             self.cracks = [self._mk(crack()) for _ in range(12)]
             for k in ('valk', 'coda'):
@@ -1174,6 +1194,40 @@ class Audio:
         c = self.snd[name].play()
         if c:
             c.set_volume(cl(vol, 0, 1))
+
+    def play_pan(self, name, vol, pan):
+        """Play a sound at volume vol, panned from -1 (left) to 1 (right)."""
+        if not self.ok or name not in self.snd:
+            return
+        c = self.snd[name].play()
+        if c:
+            v = cl(vol, 0, 1)
+            if self.stereo:
+                c.set_volume(v*min(1, 1-pan), v*min(1, 1+pan))
+            else:
+                c.set_volume(v)
+
+    def whoosh(self, on, vol, pan, rate):
+        """The rush of nearby enemy engines: loops at volume vol and pan, at the nearest prepared Doppler rate."""
+        if not self.ok or not self.wh:
+            return
+        if not on:
+            if self.wh_k is not None:
+                self.ch[self.WH_A+self.wh_ch].fadeout(300)
+                self.wh_k = None
+            return
+        k = min(range(len(self.WHR)), key=lambda i: abs(self.WHR[i]-rate))
+        if k != self.wh_k:  # change pitch: start the new rate's loop and fade the old one out
+            self.ch[self.WH_A+self.wh_ch].fadeout(120)
+            self.wh_ch ^= 1
+            self.ch[self.WH_A+self.wh_ch].play(self.wh[k], loops=-1)
+            self.wh_k = k
+        v = cl(vol, 0, 1)
+        c = self.ch[self.WH_A+self.wh_ch]
+        if self.stereo:
+            c.set_volume(v*min(1, 1-pan), v*min(1, 1+pan))
+        else:
+            c.set_volume(v)
 
     def play_crack(self):
         if self.ok and self.cracks:
@@ -1546,7 +1600,7 @@ class Game:
             p = ad(c.p, d, dist)
             e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=TY[t].hp*self.skill, mhp=TY[t].hp*self.skill, cd=rnd(1, 3),
                     mode='atk', mt=0.0, bd=(0, 0, 1), dead=False, jt=0.0, jx=0.0, jy=0.0, js=1.0, sm=1.0,
-                    gI=1.0, gk=1.0, gt=0.0, gb=0.0)
+                    gI=1.0, gk=1.0, gt=0.0, gb=0.0, ab=0.0, abc=rnd(2, 6), abk=0.0, ax=0.0, ay=0.0)
             turn(e, 0, 0, 0)
             self.EN.append(e)
 
@@ -1673,7 +1727,8 @@ class Game:
         # moments. Higher skill levels jink more often: about every 3.2 s at skill 1, 1.5 s at 5 and 0.9 s at 10.
         tp = sub(e.p, self.cam.p)
         tl = vlen(tp)
-        if tl < 3500 and dot(tp, self.cam.f)/tl > .94:
+        chased = tl < 3500 and dot(tp, self.cam.f)/tl > .94
+        if chased:
             e.jt -= dt
             if e.jt <= 0:
                 e.jt = rnd(.7, 1.3)*3.2/(.7+.3*self.skill)
@@ -1682,25 +1737,74 @@ class Game:
             e.jt = min(e.jt, .3)
             e.jx = e.jy = 0.0
             e.js = 1.0
+        # Afterburner: now and then while chased (more often at higher skill, and half the time when hit) a ship burns
+        # for 1.4-2 s: it speeds up to 1.9x, turns 1.7x tighter in one hard direction and trails a longer plume. Then it
+        # must wait 5 s.
+        e.abc -= dt
+        if e.ab > 0:
+            e.ab -= dt
+            if e.ab <= 0:
+                e.ab, e.abc = 0.0, 5.0
+        elif chased and e.abc <= 0 and random.random() < dt*.12*(.7+.3*self.skill):
+            self.burn_start(e)
+        burn = e.ab > 0
+        e.abk += ((1 if burn else 0)-e.abk)*min(1, dt*(8 if burn else 4))
         s0 = e.sm
-        e.sm += (e.js-e.sm)*min(1, dt*2.5)
-        # engine glow: a random flicker (a new target brightness every 0.04-0.14 s), flaring up to 1.9x while speeding up
+        e.sm += ((1.9 if burn else e.js)-e.sm)*min(1, dt*(4 if burn else 2.5))
+        # engine glow: a random flicker (a new target brightness every 0.02-0.07 s), flaring up to 1.9x while the ship
+        # speeds up or burns
         e.gt -= dt
         if e.gt <= 0:
-            e.gt, e.gk = rnd(.04, .14), rnd(.6, 1)
-        e.gI += (e.gk*(1+.9*e.gb)-e.gI)*min(1, dt*18)
+            e.gt, e.gk = rnd(.02, .07), rnd(.6, 1)
+        e.gI += (e.gk*(1+.9*max(e.gb, e.abk))-e.gI)*min(1, dt*35)
         e.gb = max(e.gb*math.exp(-dt*3), cl((e.sm-s0)/max(dt, 1e-4)*2, 0, 1))
         lx, ly, lz = dot(w, e.r), dot(w, e.u), dot(w, e.f)
         if lz < 0 and abs(lx) < .3:
             lx = -1 if lx < 0 else 1
-        yc, pc = cl(lx*3+e.jx, -1, 1), cl(ly*3+e.jy, -1, 1)
-        turn(e, yc*T.tr*dt, pc*T.tr*dt, (-yc*.7-e.r[1])*3*dt)
+        if burn:
+            yc, pc, tr = cl(e.ax, -1, 1), cl(e.ay, -1, 1), T.tr*1.7
+        else:
+            yc, pc, tr = cl(lx*3+e.jx, -1, 1), cl(ly*3+e.jy, -1, 1), T.tr
+        turn(e, yc*tr*dt, pc*tr*dt, (-yc*.7-e.r[1])*3*dt)
         e.p = ad(e.p, e.f, T.sp*e.sm*dt)
         e.cd -= dt
         if e.cd <= 0 and e.mode == 'atk' and dist < 2600 and dot(e.f, nm(d)) > .97:
             e.cd = T.fi*rnd(.8, 1.3)/self.fire_x()
             self.EM.append(Obj(p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
             self.audio.play('pew', min(1, (750/dist)**1.5))  # fired from 750-2600 units: full at 750, .35 at 1500, .16 at 2600
+
+    def enemy_whoosh(self):
+        """The rush of nearby enemy engines: (volume, pan, playback rate). Each ship within 1300 units adds
+        ((1300-d)/1100)^2, up to 1.8x while its afterburner burns; the loudest sets the pan (left/right of the view) and
+        a Doppler pitch, higher while it closes on you and lower as it pulls away."""
+        if self.st != 'play':
+            return 0.0, 0.0, 1.0
+        c = self.cam
+        vp = mul(c.f, self.th*100 if self.fuel > 0 else 0)
+        tot, best, pan, rate = 0.0, 0.0, 0.0, 1.0
+        for e in self.EN:
+            d = sub(e.p, c.p)
+            dist = max(1.0, vlen(d))
+            k = cl((1300-dist)/1100, 0, 1)
+            if k <= 0:
+                continue
+            w = k*k*(1+.8*e.abk)
+            tot += w*w
+            if w > best:
+                best = w
+                u = mul(d, 1/dist)
+                pan = cl(dot(u, c.r)*.85, -.85, .85)
+                rate = cl(1-dot(sub(mul(e.f, TY[e.t].sp*e.sm), vp), u)/1600, .75, 1.3)
+        return min(1.0, math.sqrt(tot))*.65, pan, rate
+
+    def burn_start(self, e):
+        """Light an enemy's afterburners and play their whoosh and rumble: at 0.4 within 1000 units, falling to
+        0.16 at 2000 and 0.1 at 3000; panned to its side."""
+        ab_start(e)
+        d = sub(e.p, self.cam.p)
+        dist = max(1.0, vlen(d))
+        if self.st == 'play':
+            self.audio.play_pan('burn', .4*min(1, (1000/dist)**1.3), cl(dot(d, self.cam.r)/dist*.7, -.7, .7))
 
     def fire_x(self):
         """Enemy rate of fire by skill level: 1x at 1-3, 2x at 4-6, 3x at 7-9, 4x at 10."""
@@ -1796,6 +1900,8 @@ class Game:
                 if vlen(sub(c, e.p)) < TY[e.t].m.r:
                     l.l = 0
                     e.hp -= 1
+                    if e.ab <= 0 and e.abc <= 0 and random.random() < .5:
+                        self.burn_start(e)
                     self.hit_fx(c)
                     self.audio.play_crack()
                     M = TY[e.t].m
@@ -1969,17 +2075,31 @@ class Game:
                 px, py, pz = self.pr(wp)
                 if pz < 2:
                     continue
-                vis = cl(-dot(nm(sub(c.p, wp)), e.f)*1.4+.25, 0, 1)
-                if vis <= 0:
-                    continue
+                fb = -dot(nm(sub(c.p, wp)), e.f)
+                vis = cl(fb*1.4+.25, 0, 1)
                 R = min(900, gr*M.s*F/pz*(1.6+1.2*gI))
                 n = int(2*R)
-                if n < 2:
-                    continue
-                al = .5*vis*min(1.6, gI)
-                spr = pygame.transform.smoothscale(halo_tex(), (n, n))
-                spr.fill(tuple(min(255, int(k*al)) for k in gcol), special_flags=pygame.BLEND_RGB_MULT)
-                surf.blit(spr, (int(px-R), int(py-R)), special_flags=pygame.BLEND_RGB_ADD)
+                if vis > 0 and n >= 2:
+                    al = .5*vis*min(1.6, gI)
+                    spr = pygame.transform.smoothscale(halo_tex(), (n, n))
+                    spr.fill(tuple(min(255, int(k*al)) for k in gcol), special_flags=pygame.BLEND_RGB_MULT)
+                    surf.blit(spr, (int(px-R), int(py-R)), special_flags=pygame.BLEND_RGB_ADD)
+                # afterburner plume: a stretched glow trailing back from the engine, white-hot at its root; seen from
+                # behind and the sides, hidden by the ship from straight ahead
+                pv = cl(fb*1.2+.9, 0, 1)
+                if e.abk > .02 and pv > 0:
+                    tx, ty, tz = self.pr(ad(wp, e.f, -gr*M.s*4*e.abk))
+                    rp = gr*M.s*F/pz*1.15
+                    if tz < 2 or rp < .5 or rp > 900:
+                        continue
+                    dx, dy = tx-px, ty-py
+                    lh = min(1400, math.hypot(dx, dy)/2+rp)
+                    pa = .6*pv*e.abk*(.8+.2*min(gI, 1.5))
+                    spr = pygame.transform.smoothscale(halo_tex(), (max(2, int(2*lh)), max(2, int(2*rp))))
+                    spr.fill(tuple(min(255, int((k*.7+255*.3)*pa)) for k in gcol), special_flags=pygame.BLEND_RGB_MULT)
+                    spr = pygame.transform.rotate(spr, -math.degrees(math.atan2(dy, dx)))
+                    w2, h2 = spr.get_size()
+                    surf.blit(spr, (int(px+dx/2-w2/2), int(py+dy/2-h2/2)), special_flags=pygame.BLEND_RGB_ADD)
 
     def draw_nebula(self, v, tex, x, y, size, h=None, a=1.0):
         """Add tex to v, scaled to size x h (h defaults to size) at x, y, with brightness a; only the visible part is scaled."""
@@ -2801,6 +2921,7 @@ class Game:
         active = not self.paused and self.st in ('play', 'warp')
         self.audio.ambient(active, 1 if self.st == 'warp' else (self.th if self.fuel > 0 else 0))
         self.audio.siren(self.dmg > 50 and active)
+        self.audio.whoosh(active, *self.enemy_whoosh())
         self.audio.fuel_tone(self.fuel <= 25 and active)
         if self.ht:
             self.ht_draw(dt)

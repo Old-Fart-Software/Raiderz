@@ -123,6 +123,8 @@ Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 - Each ship flies straight at you and fires a missile, with a "pew pew" sound, when its nose points at you within range.
 - When a ship gets close, it breaks away for 2 to 3 seconds, then turns back for another run.
 - While a ship is in front of you and within range, it dodges: it swerves and speeds up or slows down at random moments. At skill level 1 it changes about every 3 seconds; at level 10, about every second.
+- Now and then a ship you are chasing, or one you have just hit, lights its afterburners. For up to 2 seconds it speeds up to nearly twice its speed and turns hard in one direction, trailing a longer white-hot plume. It can't burn again for 5 seconds. Higher skill levels burn sooner after that wait.
+- Enemy engines glow and flicker, and flare brighter whenever a ship speeds up. When a ship comes within about 1300 units you hear the rush of its engines, louder as it closes, from its side of the view, higher in pitch as it comes at you and lower as it pulls away. An afterburner lights with a whoosh and a low rumble.
 - A missile hit adds its damage to your Damage bar, shakes the view and flashes it red. At 100% damage your ship is destroyed.
 
 ## Starbases
