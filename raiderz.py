@@ -1241,6 +1241,12 @@ class Audio:
         if c:
             c.set_volume(cl(vol, 0, 1))
 
+    def stop_effects(self):
+        """Stop every one-shot sound still playing (the warp, explosions...): all but the reserved channels."""
+        if self.ok:
+            for i in range(6, pygame.mixer.get_num_channels()):
+                pygame.mixer.Channel(i).stop()
+
     def play_pan(self, name, vol, pan):
         """Play a sound at volume vol, panned from -1 (left) to 1 (right)."""
         if not self.ok or name not in self.snd:
@@ -1613,7 +1619,7 @@ class Game:
             cd = [c for c in ed if dm(*c) >= 2]
         random.shuffle(cd)
         OF = []
-        N = 12+math.floor(rnd(0, 9))
+        N = self.fleet_n()
         mk = lambda: [random.choice((0, 0, 1, 1, 2)) for _ in range(math.floor(rnd(2, 5)))]
         inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
         ci = 0
@@ -1840,6 +1846,10 @@ class Game:
             else:  # Raiders and Strikers fire missiles (1100 units/s, 20% and 30%) with the rocket-launcher sound
                 self.EM.append(Obj(k='M', p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
                 self.audio.play('pew', vol)
+
+    def fleet_n(self):
+        """Enemy fleets at the start of a game, by skill level: 6 at 1-3, 12 at 4-6, 15 at 7-9, 20 at 10."""
+        return 6 if self.skill <= 3 else 12 if self.skill <= 6 else 15 if self.skill <= 9 else 20
 
     def sk_f(self):
         """The skill level makes enemies tougher in small, even steps: 0 at skill 1, 1 at skill 10. Hits to destroy go
@@ -2389,20 +2399,7 @@ class Game:
                     pygame.draw.line(A, (153, 48, 24), ipt(Pm), ipt(Q), max(1, int(r)))
                 circle(A, (255, 208, 160), Pm, r*.7)
             v.blit(A, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
-        for p in self.PT:
-            if p.k != 'c':
-                continue
-            Pp = self.pr(p.p)
-            if Pp[2] < 5:
-                continue
-            r = min(2000, max(2, p.sz/Pp[2]*F))
-            a = p.rot+p.l*6
-            pts = []
-            for i in range(3):
-                t = a+i*2.1+(.5 if i == 1 else 0)
-                pts.append((Pp[0]+math.cos(t)*r, Pp[1]+math.sin(t)*r))
-            pygame.draw.polygon(v, p.c, pts)
-            pygame.draw.polygon(v, (0, 0, 0), pts, 1)
+        # debris ('c' particles) is not drawn as shapes: each piece shows only as the trail of glowing embers it leaves
         sparks = False
         for p in self.PT:
             if p.k == 'g':
@@ -2666,9 +2663,10 @@ class Game:
         s.fill((26, 58, 74), (1332, by, 124, 32))
         pygame.draw.rect(s, (127, 232, 255), (1332, by, 124, 32), 1)
         tx(s, 'HOW TO PLAY', 1394, by+21, '#fff', 14, 'center')
-        s.fill((90, 26, 26), (1462, by, 112, 32))
-        pygame.draw.rect(s, (192, 80, 80), (1462, by, 112, 32), 1)
-        tx(s, 'EXIT GAME', 1518, by+22, '#fff', 15, 'center')
+        ex = self.st in ('title', 'exit')  # EXIT GAME only on the opening screen; ABORT during a game
+        s.fill((90, 26, 26) if ex else (90, 58, 16), (1462, by, 112, 32))
+        pygame.draw.rect(s, (192, 80, 80) if ex else (224, 160, 64), (1462, by, 112, 32), 1)
+        tx(s, 'EXIT GAME' if ex else 'ABORT', 1518, by+22, '#fff', 15, 'center')
         for b in BTN:
             isrev = b.k == 'rev'
             on = self.revY if isrev else self.mode == b.k
@@ -2760,7 +2758,7 @@ class Game:
             shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
             T('RAIDERZ', 380, 110, '#5dff7a')
             T('Revision E4', 418, 24, '#7fe8ff')
-            T('Hunt down the enemy fleets.', 450, 26, '#9ab')
+            T('Destroy enemy fighters. Protect Star Bases. Stay alive!', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
             T('Original Game by David W. Irish', 710, 22, '#9ab')
@@ -2934,7 +2932,7 @@ class Game:
         s.blit(pn, (752, 166))
         pygame.draw.rect(s, (42, 51, 80), (751, 165, 208, 414), 1)
         y = 592
-        for item in [(1, 'Sector map:', ' fleets (red), starbases (yellow), you (green)'), (2, 'Pause, How To Play', ' and Exit game'),
+        for item in [(1, 'Sector map:', ' fleets (red), starbases (yellow), you (green)'), (2, 'Pause, How To Play', ' and Exit game (Abort during a game)'),
                      (3, 'Control mode', ' buttons'), (4, 'Energy, fuel, damage', ''),
                      (5, 'Speed, score, sector, enemies', ' (+ = more waiting)'), (6, 'Target:', ' type, points, distance')]:
             y = keyitem(*item, 707, y, 296)+5
@@ -3058,6 +3056,18 @@ class Game:
             self.step_particles(dt, False)
         self.render()
 
+    def abort_game(self):
+        """Abort: end the game at once and go back to the title screen (whose button is Exit again); the music starts
+        as usual when you launch the next game."""
+        self.audio.stop_music()
+        self.audio.stop_effects()
+        self.set_paused(False)
+        self.mdown, self.tid = False, None
+        self.EN, self.LS, self.EM, self.PT, self.BASE = [], [], [], [], None
+        self.dmgAl = self.fuelAl = False
+        self.msgT = self.sbT = self.rsh = self.flash = self.shake = 0
+        self.st = 'title'
+
     def set_paused(self, p):
         self.paused = p
 
@@ -3069,7 +3079,9 @@ class Game:
             elif 1332 <= mx <= 1456:
                 self.ht_show()
             elif 1462 <= mx <= 1574:
-                raise SystemExit
+                if self.st in ('title', 'exit'):
+                    raise SystemExit
+                self.abort_game()
             return
         if 560 <= my <= 592:
             if self.st == 'title':

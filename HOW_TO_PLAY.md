@@ -9,7 +9,7 @@ Destroy every enemy fleet in the galaxy before the enemy destroys all of your st
 - **You win** when every enemy fleet is gone, including fleets that have not yet arrived on the map.
 - **You lose** when your ship reaches 100% damage, or when the enemy destroys your last starbase.
 
-Each game starts with 12 to 20 enemy fleets of 2 to 4 ships each, and 2 to 4 starbases near the middle of the map.
+Each game starts with 2 to 4 starbases near the middle of the map and enemy fleets of 2 to 4 ships each. How many fleets depends on the skill level: 6 at levels 1 to 3, 12 at 4 to 6, 15 at 7 to 9 and 20 at level 10.
 
 ## Starting the game
 
@@ -39,8 +39,9 @@ Speed runs from 0 (stopped) to 10 (fastest), one step per press.
 **Controls in every mode**
 
 - **P**, or the **Pause** button, pauses and resumes the game.
-- **Exit game** ends the game. Your browser may not let it close the tab; if not, close the tab yourself.
-- The mouse or a tap always works in the control panel: the sector map, Pause, Exit game and the mode buttons.
+- **Exit game**, on the opening screen, closes Raiderz. Your browser may not let it close the tab; if not, close the tab yourself.
+- **Abort** takes the place of Exit game while you play. It ends the current game at once and goes back to the opening screen, where the button is Exit game again.
+- The mouse or a tap always works in the control panel: the sector map, Pause, Exit game or Abort, and the mode buttons.
 
 **Mode notes**
 
@@ -66,7 +67,7 @@ The screen has two parts: the cockpit view on the left, where you fly and fight,
 | Item | What it shows |
 | --- | --- |
 | Sector map | The 8 × 8 galaxy: enemy fleets, starbases and your position |
-| Pause and Exit game | Pause or resume the game; end it |
+| Pause and Exit game / Abort | Pause or resume the game; on the opening screen, close Raiderz; during a game, Abort ends it and goes back to the opening screen |
 | Control mode buttons | Joystick, Reverse Y-axis, Mouse, Keyboard, Touch, with a short hint below |
 | Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Each level makes the enemies a little tougher: more laser hits to destroy, more speed, faster fire, and more dodging and afterburners. The table under **Enemy ships** gives every level |
 | Energy, Fuel, Damage bars | Each from 0 to 100% |
@@ -119,6 +120,8 @@ When you warp into a sector with an enemy fleet, its ships close in and attack. 
 Enemy speeds use the same steps as your speed dial: a Hawk at skill level 1 flies at speed 4, a Striker at skill level 10 at speed 12, beyond your top speed of 10.
 
 **How the skill level changes the enemies**
+
+The skill level also sets how many enemy fleets you face: 6 at levels 1 to 3, 12 at 4 to 6, 15 at 7 to 9 and 20 at level 10.
 
 | Skill | Hawk hits | Raider hits | Striker hits | Hawk speed | Raider speed | Striker speed | Rate of fire | Dodges about every |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
