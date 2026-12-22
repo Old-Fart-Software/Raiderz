@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the two enemy engine sounds in sounds/ (numpy only; the same files every run).
+"""Make the enemy engine sounds in sounds/ (numpy only; the same files every run).
 
 enemy-whoosh.wav  a 4 s seamless loop: the airy rush of an enemy's engines, played louder as enemies come close
 afterburner.wav   2.6 s: the whoosh of an enemy lighting its afterburners, over a low bass rumble
@@ -77,4 +77,4 @@ if __name__ == '__main__':
     rng = np.random.default_rng(20261220)
     save('enemy-whoosh.wav', whoosh(rng), .8)
     save('afterburner.wav', afterburner(rng), .9)
-    print('wrote', os.path.join(OUT, 'enemy-whoosh.wav'), 'and', os.path.join(OUT, 'afterburner.wav'))
+    print('wrote enemy-whoosh.wav and afterburner.wav in', OUT)

@@ -68,7 +68,7 @@ The screen has two parts: the cockpit view on the left, where you fly and fight,
 | Sector map | The 8 × 8 galaxy: enemy fleets, starbases and your position |
 | Pause and Exit game | Pause or resume the game; end it |
 | Control mode buttons | Joystick, Reverse Y-axis, Mouse, Keyboard, Touch, with a short hint below |
-| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Every enemy's laser hits to destroy are multiplied by it, enemies you chase dodge more often, and enemies fire faster: twice as often at levels 4-6, three times at 7-9, four times at 10 |
+| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Every enemy's laser hits to destroy are multiplied by it, every enemy's speed goes up by it, enemies you chase dodge more often, and enemies fire faster: twice as often at levels 4-6, three times at 7-9, four times at 10 |
 | Energy, Fuel, Damage bars | Each from 0 to 100% |
 | Speed, Score, Sector, Enemies | Your speed out of 10, your points, where you are, and enemy ships on the map; a **+** after the count means more fleets are waiting off the map |
 | Target readout | The targeted ship's type, its points, its distance and its X, Y, Z position from you |
@@ -110,22 +110,24 @@ When you warp into a sector with an enemy fleet, its ships close in and attack. 
 
 **Enemy ships**
 
-| Ship | Points | Laser hits to destroy | Damage per missile | Description |
-| --- | --- | --- | --- | --- |
-| Hawk | 100 | 2 × skill level | 10% | White, boxy and slow to turn; the most common ship |
-| Raider | 200 | 1 × skill level | 20% | Dark wedge with a red stripe; the fastest and quickest to turn, and fires most often |
-| Striker | 300 | 3 × skill level | 30% | Gray fighter with four swept-forward wings; the toughest and most dangerous |
+| Ship | Points | Laser hits to destroy | Speed | Damage per shot | Description |
+| --- | --- | --- | --- | --- | --- |
+| Hawk | 100 | 2 × skill level | 3 + skill level | 1% a laser bolt | White, boxy and slow to turn; the slowest and most common ship. Fires twin red lasers instead of missiles: weak, but rapid |
+| Raider | 200 | 1 × skill level | 4 + skill level | 20% | Dark wedge with a red stripe; the quickest to turn, and fires most often |
+| Striker | 300 | 3 × skill level | 6 + skill level | 30% | Gray fighter with four swept-forward wings; the fastest, toughest and most dangerous |
+
+Enemy speeds use the same steps as your speed dial: a Hawk at skill level 1 flies at speed 4, a Striker at skill level 10 at speed 16, well beyond your top speed of 10.
 
 Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 
 **How enemies fight**
 
-- Each ship flies straight at you and fires a missile, with a "pew pew" sound, when its nose points at you within range.
+- Each ship flies straight at you and fires when its nose points at you within range. Hawks fire pairs of red laser bolts, one from each pod, with a high double zap: a pair about every third of a second while lined up on you (faster at higher skill levels). Each bolt does only 1% damage, but they add up quickly. The bolts fly twice as fast as missiles, straight at where you are when they fire, so keep moving and turning to make them miss. Raiders and Strikers fire missiles with a rocket-launcher whoosh.
 - When a ship gets close, it breaks away for 2 to 3 seconds, then turns back for another run.
 - While a ship is in front of you and within range, it dodges: it swerves and speeds up or slows down at random moments. At skill level 1 it changes about every 3 seconds; at level 10, about every second.
 - Now and then a ship you are chasing, or one you have just hit, lights its afterburners. For up to 2 seconds it speeds up to nearly twice its speed and turns hard in one direction, trailing a longer white-hot plume. It can't burn again for 5 seconds. Higher skill levels burn sooner after that wait.
 - Enemy engines glow and flicker, and flare brighter whenever a ship speeds up. When a ship comes within about 1300 units you hear the rush of its engines, louder as it closes, from its side of the view, higher in pitch as it comes at you and lower as it pulls away. An afterburner lights with a whoosh and a low rumble.
-- A missile hit adds its damage to your Damage bar, shakes the view and flashes it red. At 100% damage your ship is destroyed.
+- A laser or missile hit adds its damage to your Damage bar, shakes the view and flashes it red. A laser bolt hits with a crackling laser impact and shakes the view less; a missile explodes. At 100% damage your ship is destroyed.
 
 ## Starbases
 
@@ -157,12 +159,12 @@ The game warns you by sight and sound, so you can react without watching the pan
 
 | Alert | When it happens | What you see | What you hear |
 | --- | --- | --- | --- |
-| Damage level critical | Damage above 50% | "Damage level critical!" blinking red in the panel; DMG needle turns red | A spoken warning, repeated every 9 seconds, and a wailing siren until you repair |
-| Fuel status critical | Fuel at 25% or less | "Fuel status critical!" blinking red in the panel; FUEL needle turns red | A spoken warning, repeated every 9 seconds, and a low two-note "doo-dah" every 2 seconds |
-| Starbase destroyed | Enemy fleets destroy a starbase | "Starbase Destroyed!" in red for 5 seconds | Four low beeps: three short, one long |
+| Damage level critical | Damage above 50% | "DAMAGE LEVEL CRITICAL" blinking red at the top of the view and "Damage level critical!" in the panel; DMG CRITICAL on the cockpit display; DMG needle turns red | A repeating double warning buzz until you repair, and on every 5th buzz (about every 6 seconds) a lower voice saying "Damage status critical!" |
+| Fuel status critical | Fuel at 25% or less | "FUEL STATUS CRITICAL" blinking red at the top of the view and "Fuel status critical!" in the panel; FUEL CRITICAL on the cockpit display; FUEL needle turns red | A double warning beep every 2 seconds, and on every 5th beep (every 10 seconds) a voice saying "Fuel status critical!" |
+| Starbase destroyed | Enemy fleets destroy a starbase | "Starbase Destroyed!" in red for 5 seconds | Three long alarm tones, and a male voice saying "A Starbase has been destroyed." |
 | Lasers offline | You are in a starbase sector | "LASERS OFFLINE - STARBASE SECTOR" in yellow at the top of the view | Nothing |
 
-The damage and fuel warnings stop as soon as you dock at a starbase. The spoken voice comes from your browser, so it sounds different on different devices, and some devices have no voice installed.
+The damage and fuel warnings stop as soon as you dock at a starbase. The spoken warnings are recordings built into the game, so they sound the same on every device.
 
 ## Scoring and tips
 
