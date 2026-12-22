@@ -765,9 +765,10 @@ def build_models():
 
 
 HK, RD, XW, SBM = build_models()
-TY = [Obj(n='HAWK', m=HK, pts=100, sp=380, tr=.9, fi=1.9, hp=2),
-      Obj(n='RAIDER', m=RD, pts=200, sp=560, tr=1.8, fi=1.2, hp=1),
-      Obj(n='STRIKER', m=XW, pts=300, sp=520, tr=1.4, fi=1.5, hp=3)]
+# sp: speed in the units of your own speed dial (100 units/s per step), plus the skill level
+TY = [Obj(n='HAWK', m=HK, pts=100, sp=3, tr=.9, fi=.35, hp=2),
+      Obj(n='RAIDER', m=RD, pts=200, sp=4, tr=1.8, fi=1.2, hp=1),
+      Obj(n='STRIKER', m=XW, pts=300, sp=6, tr=1.4, fi=1.5, hp=3)]
 LT0 = np.array(nm((.5, .8, -.3)))  # light direction with no background picture, and for the How To Play models
 
 
@@ -1087,8 +1088,9 @@ def crack():
 def render_sfx():
     S = {}
     n = int(.34*SR)
-    # player's laser: a falling zap (700 -> 105 Hz) with a sawtooth buzz, a thump, a low thud, deep bass, a sawtooth
-    # growl and a burst of white noise, through gentle saturation (.95 tanh(1.5 x)) so the bass can be loud without clipping
+    # player's laser: a laser shot recording (0.43 s, below). If the file is missing, the synthesized laser: a falling
+    # zap (700 -> 105 Hz) with a sawtooth buzz, a thump, a low thud, deep bass, a sawtooth growl and a burst of white
+    # noise, through gentle saturation (.95 tanh(1.5 x)) so the bass can be loud without clipping
     f = np.concatenate([expseg(700, 280, int(.05*SR)), expseg(280, 105, int(.27*SR))])
     f = np.concatenate([f, np.full(n-len(f), 105.0)])
     env = np.concatenate([np.linspace(.001, .34, int(.008*SR)), expseg(.34, .001, int(.322*SR))])
@@ -1098,6 +1100,10 @@ def render_sfx():
                                        (0, nz('lowpass', 250, 30, .2, .3, 1)), (0, tn('sine', 70, 32, .5, .8)),
                                        (0, tn('triangle', 140, 64, .3, .06)), (0, tn('sawtooth', 90, 38, .4, .22)),
                                        (0, nz('highpass', 40, 40, .25, .15, .7))]))
+    pl = recording('player-laser.wav')
+    if pl is not None:
+        a, rate = pl
+        S['laser'] = np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
     # enemy fire: a rocket-launcher recording (1.3 s), or two beeps if the file is missing
     rl = recording('enemy-fire.wav')
     if rl is not None:
@@ -1106,6 +1112,13 @@ def render_sfx():
     else:
         pw = tn('square', 1600, 380, .09, .05)
         S['pew'] = mix([(0, pw), (.13, pw)])
+    # a Hawk's twin lasers: two quick high zaps 50 ms apart, the second a little lower and softer (2100 -> 840 Hz in
+    # 50 ms, -> 315 Hz by 0.2 s: a high zap), sine with a sawtooth buzz and a triangle overtone
+    def zap(pm, vm):
+        f = np.concatenate([expseg(2100*pm, 840*pm, int(.05*SR)), expseg(840*pm, 315*pm, int(.16*SR))])
+        env = np.concatenate([np.linspace(.001, .22, int(.005*SR)), expseg(.22, .001, len(f)-int(.005*SR))])
+        return (osc('sine', f)+.35*osc('sawtooth', f)+.2*osc('triangle', 2*f))*env*vm
+    S['hzap'] = mix([(0, zap(1, 1)), (.05, zap(.94, .8))])
     S['boom'] = np.tanh(mix([(0, nz('lowpass', 2500, 50, 1.6, .7, .7)), (0, nz('lowpass', 260, 22, 3.4, 1, 1.2)),
                              (0, tn('sine', 60, 14, 3.2, 1)), (0, tn('sine', 40, 12, 3.6, .8)),
                              (0, nz('highpass', 4000, 1200, .5, .14, N=1024)),
@@ -1126,12 +1139,31 @@ def render_sfx():
     if ab is not None:
         a, rate = ab
         S['burn'] = np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
-    S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
+    # a Hawk's laser hitting you: a laser impact recording (1.4 s)
+    lh = recording('laser-hit.wav')
+    if lh is not None:
+        a, rate = lh
+        S['buzz'] = np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
+    # a starbase destroyed: three long alarm tones (6 s) with a male voice saying "A Starbase has been destroyed." from the
+    # first gap (made by tools/make_voice_lines.py); without the recordings, four low beeps (and the system's speech)
+    sb, vs = recording('starbase-destroyed.wav'), recording('voice-starbase.wav')
+    rs = lambda r: np.interp(np.arange(int(len(r[0])*SR/r[1]))*r[1]/SR, np.arange(len(r[0])), r[0])
+    if sb is not None:
+        S['sbbeep'] = mix([(0, rs(sb))]+([(.95, .75*rs(vs))] if vs is not None else []))
+    else:
+        S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
     n = int(.47*SR)
     g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
     note = lambda fr: (osc('sawtooth', np.full(n, fr))+osc('square', np.full(n, fr)))*g
-    S['fuel'] = filt(mix([(0, note(130.81)), (.55, note(196.0))]), 'lowpass', 1200.0)
+    # the low-fuel warning, every 2 s: a recording of two falling 480 Hz beeps (1 s), or the old two-note tone if the file
+    # is missing
+    lf = recording('low-fuel.wav')
+    if lf is not None:
+        a, rate = lf
+        S['fuel'] = .6*np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a)
+    else:
+        S['fuel'] = filt(mix([(0, note(130.81)), (.55, note(196.0))]), 'lowpass', 1200.0)
     return S
 
 
@@ -1171,7 +1203,21 @@ class Audio:
                 self.snd[k] = self._mk(v)
             for lv in range(11):
                 self.amb[lv] = self._mk(amb_loop(lv/10, L=8.0))
-            self.snd['siren'] = self._mk(siren_loop())
+            # the damage-critical alarm, looped while damage is above 50%: a recording of two harsh warning buzzes
+            # (1.2 s), or the old wailing siren if the file is missing
+            da = recording('damage-alarm.wav')
+            if da is not None:
+                a, rate = da
+                self.snd['siren'] = self._mk(np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
+            else:
+                self.snd['siren'] = self._mk(siren_loop())
+            # the spoken warnings, recorded so they play whether or not the computer has a speech system (made by
+            # tools/make_voice_lines.py)
+            for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav')):
+                vr = recording(f)
+                if vr is not None:
+                    a, rate = vr
+                    self.snd[k] = self._mk(.75*np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
             wr = recording('enemy-whoosh.wav')  # the rush of enemy engines: a 4 s seamless loop, at each Doppler rate
             if wr is not None:
                 a, rate = wr
@@ -1228,6 +1274,13 @@ class Audio:
             c.set_volume(v*min(1, 1-pan), v*min(1, 1+pan))
         else:
             c.set_volume(v)
+
+    def voice(self, key, text, low=False):
+        """A spoken warning: its recording, or the system's speech if the recording is missing."""
+        if self.ok and key in self.snd:
+            self.play(key)
+        else:
+            say(text, low)
 
     def play_crack(self):
         if self.ok and self.cracks:
@@ -1291,12 +1344,15 @@ SPD = shutil.which('spd-say')
 ESPEAK = shutil.which('espeak-ng') or shutil.which('espeak')
 
 
-def say(t):
+def say(t, low=False):
+    """Speak t in a female voice; low=True speaks lower (the damage warning)."""
     try:
         if SPD:
-            subprocess.Popen([SPD, '-t', 'female1', '-p', '30', t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen([SPD, '-t', 'female1', '-p', '-30' if low else '30', t], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
         elif ESPEAK:
-            subprocess.Popen([ESPEAK, '-v', 'en+f3', '-p', '70', t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen([ESPEAK, '-v', 'en+f3', '-p', '35' if low else '70', t], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
     except OSError:
         pass
 
@@ -1460,6 +1516,7 @@ class Game:
         self.view = pygame.Surface((VW, LH)).convert()
         self.addl = pygame.Surface((VW, LH)).convert()
         self.cam = Obj(p=(0, 0, 0), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1))
+        self.buzzT = 0.0  # when the next laser-hit buzz may play
         self.st, self.paused, self.th, self.energy, self.fuel, self.dmg, self.score = 'title', False, 3, 100.0, 100.0, 0.0, 0
         self.ps = [0, 0]
         self.FL, self.SB, self.OF = [], [], []
@@ -1675,6 +1732,8 @@ class Game:
                     self.sbT = 5
                     self.score = max(0, self.score-1000)  # a lost starbase costs 1000 points
                     self.audio.play('sbbeep')
+                    if recording('voice-starbase.wav') is None:
+                        say('A Starbase has been destroyed.')
 
     def mk_base(self):
         c = self.cam
@@ -1766,12 +1825,26 @@ class Game:
         else:
             yc, pc, tr = cl(lx*3+e.jx, -1, 1), cl(ly*3+e.jy, -1, 1), T.tr
         turn(e, yc*tr*dt, pc*tr*dt, (-yc*.7-e.r[1])*3*dt)
-        e.p = ad(e.p, e.f, T.sp*e.sm*dt)
+        e.p = ad(e.p, e.f, self.e_spd(e.t)*e.sm*dt)
         e.cd -= dt
         if e.cd <= 0 and e.mode == 'atk' and dist < 2600 and dot(e.f, nm(d)) > .97:
             e.cd = T.fi*rnd(.8, 1.3)/self.fire_x()
-            self.EM.append(Obj(p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
-            self.audio.play('pew', min(1, (750/dist)**1.5))  # fired from 750-2600 units: full at 750, .35 at 1500, .16 at 2600
+            vol = min(1, (750/dist)**1.5)  # fired from 750-2600 units: full at 750, .35 at 1500, .16 at 2600
+            if e.t == 0:
+                # Hawks fire twin red lasers, one from each pod, straight at you (2200 units/s), rapidly (every 0.35 s
+                # at skill 1-3) but only 1% damage a bolt, with a high zap
+                for sx in (-1, 1):
+                    mz = ad(ad(e.p, e.r, sx*.62*T.m.s), e.f, 40)
+                    self.EM.append(Obj(k='L', p=mz, v=mul(nm(sub(self.cam.p, mz)), 2200), l=2, dm=1))
+                self.audio.play('hzap', vol)
+            else:  # Raiders and Strikers fire missiles (1100 units/s, 20% and 30%) with the rocket-launcher sound
+                self.EM.append(Obj(k='M', p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
+                self.audio.play('pew', vol)
+
+    def e_spd(self, t):
+        """Enemy speed in units/s: Hawk 3, Raider 4, Striker 6, plus the skill level, at 100 units/s per step (the
+        same steps as your own speed dial)."""
+        return (TY[t].sp+self.skill)*100
 
     def enemy_whoosh(self):
         """The rush of nearby enemy engines: (volume, pan, playback rate). Each ship within 1300 units adds
@@ -1788,13 +1861,13 @@ class Game:
             k = cl((1300-dist)/1100, 0, 1)
             if k <= 0:
                 continue
-            w = k*k*(1+.8*e.abk)
+            w = k*k*(1+.8*getattr(e, 'abk', 0.0))
             tot += w*w
             if w > best:
                 best = w
                 u = mul(d, 1/dist)
                 pan = cl(dot(u, c.r)*.85, -.85, .85)
-                rate = cl(1-dot(sub(mul(e.f, TY[e.t].sp*e.sm), vp), u)/1600, .75, 1.3)
+                rate = cl(1-dot(sub(mul(e.f, self.e_spd(e.t)*e.sm), vp), u)/1600, .75, 1.3)
         return min(1.0, math.sqrt(tot))*.65, pan, rate
 
     def burn_start(self, e):
@@ -1943,8 +2016,17 @@ class Game:
             if vlen(sub(m.p, cam.p)) < 55:
                 m.l = 0
                 self.dmg += m.dm
-                self.flash = self.shake = 1
-                self.audio.play('boom', .5)
+                if getattr(m, 'k', 'M') == 'L':
+                    # a laser bolt plays its impact sound (at most once per 0.2 s, so a pair hitting together sounds once and rapid
+                    # hits don't pile up too loud) and
+                    # jolts the view less than a missile, which explodes
+                    self.flash, self.shake = max(self.flash, .45), max(self.shake, .35)
+                    if now() > self.buzzT:
+                        self.buzzT = now()+.2
+                        self.audio.play('buzz', .6)
+                else:
+                    self.flash = self.shake = 1
+                    self.audio.play('boom', .5)
                 for _ in range(14):
                     self.PT.append(Obj(k='s', p=ad(cam.p, cam.f, 60), v=rv(400), l=.5, L=.5))
         self.EM = [m for m in self.EM if m.l > 0]
@@ -1963,17 +2045,29 @@ class Game:
                 B.inn = False
         self.msgT -= dt
         t = now()
+        # Spoken warnings, on every 5th repeat of their alarm sound, in the quiet just after it: the damage alarm loops
+        # every 1.23 s, so "Damage status critical!" (in a lower voice) comes 0.65 s into repeats 1, 6, 11... (every
+        # 6.1 s); the fuel warning beeps every 2 s, so "Fuel status critical!" comes 1.05 s into beeps 1, 6, 11...
+        # (every 10 s)
         if self.dmg > 50:
-            if not self.dmgAl or t > self.nD:
-                say('Damage level critical!')
-                self.nD = t+9
+            if not self.dmgAl:
+                self.nD = t+.65
+            if t >= self.nD:
+                self.audio.voice('vdamage', 'Damage status critical!', low=True)
+                self.nD += 5*1.23
+                if self.nD < t:
+                    self.nD = t+5*1.23
             self.dmgAl = True
         else:
             self.dmgAl = False
         if self.fuel <= 25:
-            if not self.fuelAl or t > self.nF:
-                say('Fuel status critical!')
-                self.nF = t+9
+            if not self.fuelAl:
+                self.nF = t+1.05
+            if t >= self.nF:
+                self.audio.voice('vfuel', 'Fuel status critical!')
+                self.nF += 5*2
+                if self.nF < t:
+                    self.nF = t+5*2
             self.fuelAl = True
         else:
             self.fuelAl = False
@@ -2054,6 +2148,7 @@ class Game:
         base = getattr(e, 'b', False)
         gl = getattr(M, 'gl', None)
         gI = getattr(e, 'gI', 1.0)
+        abk = getattr(e, 'abk', 0.0)  # afterburner plume (0 for ships without one, such as the How To Play pictures)
         if gl is not None and not base:  # engine glow: self-lit, whiter when bright
             gc = M.cols[gl]
             col[gl] = np.minimum(255, gc*min(gI, 1)+(255-gc)*max(0, gI-1)*.6).astype(int)
@@ -2087,14 +2182,14 @@ class Game:
                 # afterburner plume: a stretched glow trailing back from the engine, white-hot at its root; seen from
                 # behind and the sides, hidden by the ship from straight ahead
                 pv = cl(fb*1.2+.9, 0, 1)
-                if e.abk > .02 and pv > 0:
-                    tx, ty, tz = self.pr(ad(wp, e.f, -gr*M.s*4*e.abk))
+                if abk > .02 and pv > 0:
+                    tx, ty, tz = self.pr(ad(wp, e.f, -gr*M.s*4*abk))
                     rp = gr*M.s*F/pz*1.15
                     if tz < 2 or rp < .5 or rp > 900:
                         continue
                     dx, dy = tx-px, ty-py
                     lh = min(1400, math.hypot(dx, dy)/2+rp)
-                    pa = .6*pv*e.abk*(.8+.2*min(gI, 1.5))
+                    pa = .6*pv*abk*(.8+.2*min(gI, 1.5))
                     spr = pygame.transform.smoothscale(halo_tex(), (max(2, int(2*lh)), max(2, int(2*rp))))
                     spr.fill(tuple(min(255, int((k*.7+255*.3)*pa)) for k in gcol), special_flags=pygame.BLEND_RGB_MULT)
                     spr = pygame.transform.rotate(spr, -math.degrees(math.atan2(dy, dx)))
@@ -2267,6 +2362,17 @@ class Game:
             for mm in self.EM:
                 Pm = self.pr(mm.p)
                 if Pm[2] < 3:
+                    continue
+                if getattr(mm, 'k', 'M') == 'L':  # a Hawk's laser bolt: a red streak 66 units long with a pink-white core
+                    Q = self.pr(ad(mm.p, mm.v, -.03))
+                    if Q[2] < 3:
+                        continue
+                    w = max(1.5, 7/Pm[2]*F)
+                    for col, k in (((89, 10, 10), 2.6), ((230, 45, 36), 1.3), ((255, 208, 208), .45)):
+                        ww = max(1, int(w*k))
+                        pygame.draw.line(A, col, ipt(Pm), ipt(Q), ww)
+                        circle(A, col, Pm, ww/2)
+                        circle(A, col, Q, ww/2)
                     continue
                 r = max(2.5, 14/Pm[2]*F)
                 Q = self.pr(ad(mm.p, mm.v, -.06))
@@ -2452,7 +2558,9 @@ class Game:
         bk = lambda p, ph: math.sin(t*p+ph) > 0
         s.blit(self.cockpit_s, (0, 0))
         tx(s, self.mode.upper()+' CONTROL', 590, 828, '#5dff7a', 12, 'center')
-        tx(s, 'SPD '+str(self.th)+'   SYS NOMINAL', 590, 846, '#5dff7a', 12, 'center')
+        pl = self.st in ('play', 'warp')
+        w = 'DMG CRITICAL' if pl and self.dmgAl else 'FUEL CRITICAL' if pl and self.fuelAl else ''
+        tx(s, 'SPD '+str(self.th)+'   '+(w or 'SYS NOMINAL'), 590, 846, '#ff3a3a' if w else '#5dff7a', 12, 'center')
         self.dial_needle(s, 118, 856, self.th/10, False)
         self.dial_needle(s, 215, 860, self.energy/100, self.energy < 20)
         self.dial_needle(s, VW-215, 860, self.fuel/100, self.fuel <= 25)
@@ -2601,11 +2709,11 @@ class Game:
         bl = math.floor(now()/.4) % 2 == 0
         pl = st in ('play', 'warp')
         if self.sbT > 0:
-            tx(s, 'Starbase Destroyed!', 1390, 858, '#ff3a3a', 20, 'center')
+            tx(s, 'Starbase Destroyed!', 1390, 852, '#ff3a3a', 20, 'center')
         if pl and self.dmgAl and bl:
-            tx(s, 'Damage level critical!', 1390, 878, '#ff3a3a', 20, 'center')
+            tx(s, 'Damage level critical!', 1390, 870, '#ff3a3a', 20, 'center')
         if pl and self.fuelAl and bl:
-            tx(s, 'Fuel status critical!', 1390, 896, '#ff3a3a', 20, 'center')
+            tx(s, 'Fuel status critical!', 1390, 888, '#ff3a3a', 20, 'center')
         if st in ('title', 'over', 'win') and self.sbT <= 0:
             self.credits()
 
@@ -2627,6 +2735,14 @@ class Game:
             s.blit(o, (0, 0))
         if self.BASE and st == 'play':
             tx(s, 'LASERS OFFLINE - STARBASE SECTOR', CX, 60, '#ffd34a', 18, 'center')
+        if st in ('play', 'warp') and math.floor(now()/.4) % 2 == 0:
+            # the critical warnings, large and blinking at the top of the view as well as in the panel
+            y = 92
+            if self.dmgAl:
+                tx(s, 'DAMAGE LEVEL CRITICAL', CX, y, '#ff3a3a', 24, 'center')
+                y += 26
+            if self.fuelAl:
+                tx(s, 'FUEL STATUS CRITICAL', CX, y, '#ff3a3a', 24, 'center')
         if self.msgT > 0 and st == 'play':
             shade(s, (100, 120, VW-200, 70), (0, 0, 0), .65)
             pygame.draw.rect(s, (255, 211, 74), (100, 120, VW-200, 70), 1)
@@ -2634,7 +2750,7 @@ class Game:
         if st == 'title':
             shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
             T('RAIDERZ', 380, 110, '#5dff7a')
-            T('Revision E3', 418, 24, '#7fe8ff')
+            T('Revision E4', 418, 24, '#7fe8ff')
             T('Hunt down the enemy fleets.', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
@@ -2835,10 +2951,11 @@ class Game:
             cx = 1059+i*(158+11)
             s.fill((22, 28, 44), (cx, 427, 158, 230))
             pygame.draw.rect(s, (42, 51, 80), (cx, 427, 158, 230), 1)
-            tx(s, T.n, cx+9, 586, '#ff7a7a', 16)
-            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', str(T.hp)+' \u00d7 skill'), ('Missile', str((10, 20, 30)[i])+'% dmg'))):
-                tx(s, k, cx+9, 608+j*19, '#9aabbb', 13)
-                tx(s, v, cx+76, 608+j*19, '#e8ecff', 13)
+            tx(s, T.n, cx+9, 576, '#ff7a7a', 16)
+            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', str(T.hp)+' \u00d7 skill'), ('Speed', str(T.sp)+' + skill'),
+                                        ('Missile' if i else 'Lasers', ('1% a hit', '20% dmg', '30% dmg')[i]))):
+                tx(s, k, cx+9, 597+j*18, '#9aabbb', 13)
+                tx(s, v, cx+76, 597+j*18, '#e8ecff', 13)
             self.ht_views.append(Obj(rect=pygame.Rect(cx+1, 435, 156, 126), M=T.m, yaw=.9+i*1.3, pitch=.35, spin=0.0, base=False, drag=None, k=None))
         # starbases
         sec((1042, 690, 530, 194), 'STARBASES')
