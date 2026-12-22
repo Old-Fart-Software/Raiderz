@@ -19,11 +19,11 @@ Python tests call the real Pygame panel renderer and capture its text calls. Bro
 
 ## Ship durability
 
-An additional test in each engine spawns all three ship types with their actual configured health and fires successful laser hits through the real collision code. Python/JavaScript use base hits of Hawk 2, Raider 1, and Striker 3, multiplied by the skill level (checked at skill levels 1 and 4); iPhone/Android use one hit for every type. The test verifies no premature kill or score award, then checks the counter and ship points plus the sector-clear bonus on the final hit. The six counter-only scenarios use controlled health to isolate their individual edge cases.
+An additional test in each engine spawns all three ship types with their actual configured health and fires successful laser hits through the real collision code. Python/JavaScript use base hits of Hawk 2, Raider 1, and Striker 3, times 1 at skill level 1 rising evenly to times 6 at skill level 10, rounded (checked at skill levels 1, 4 and 10); iPhone/Android use one hit for every type. The test verifies no premature kill or score award, then checks the counter and ship points plus the sector-clear bonus on the final hit. The six counter-only scenarios use controlled health to isolate their individual edge cases.
 
 ## Enemy speed and the How To Play screen
 
-`test_enemy_motion.py` checks the Python version only. It flies each ship type in a straight line at skill levels 1, 5 and 10 and checks its speed is Hawk 3, Raider 4 or Striker 6, plus the skill level, at 100 units a second per step (the steps of the player's speed dial). It also opens the How To Play screen, whose cockpit picture draws enemy ships without their in-flight state.
+`test_enemy_motion.py` checks the Python version only. It flies each ship type in a straight line at skill levels 1, 5 and 10 and checks its speed: Hawk 4 to 9, Raider 5 to 10 or Striker 7 to 12 from skill 1 to 10, in even steps, at 100 units a second per step (the steps of the player's speed dial). It also opens the How To Play screen, whose cockpit picture draws enemy ships without their in-flight state.
 
 ## Run the Python and browser checks
 

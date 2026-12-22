@@ -1524,7 +1524,7 @@ class Game:
         self.cool, self.BASE, self.msgT, self.msg, self.sbT, self.wpN, self.mvN = 0.0, None, 0.0, '', 0.0, 0, 0
         self.sbBonus = self.sbLeft = 0
         self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
-        self.skill = 1  # skill level, 1 to 10: a multiplier that makes the game harder
+        self.skill = 1  # skill level, 1 to 10: makes the enemies tougher in even steps (see sk_f)
         self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
         self.mx, self.my, self.mdown = float(CX), float(CY), False
         self.KD = {}
@@ -1655,7 +1655,7 @@ class Game:
             dist = rnd(2500, 3800)
             d = nm(ad(ad(mul(c.r, rnd(-1, 1)), c.u, rnd(-.4, .4)), c.f, rnd(.4, 1)))
             p = ad(c.p, d, dist)
-            e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=TY[t].hp*self.skill, mhp=TY[t].hp*self.skill, cd=rnd(1, 3),
+            e = Obj(t=t, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), hp=self.e_hits(t), mhp=self.e_hits(t), cd=rnd(1, 3),
                     mode='atk', mt=0.0, bd=(0, 0, 1), dead=False, jt=0.0, jx=0.0, jy=0.0, js=1.0, sm=1.0,
                     gI=1.0, gk=1.0, gt=0.0, gb=0.0, ab=0.0, abc=rnd(2, 6), abk=0.0, ax=0.0, ay=0.0)
             turn(e, 0, 0, 0)
@@ -1783,14 +1783,14 @@ class Game:
             if e.mt <= 0:
                 e.mode = 'atk'
         # Evasion: while the player has this ship ahead in range, it jinks, swerving and changing speed at random
-        # moments. Higher skill levels jink more often: about every 3.2 s at skill 1, 1.5 s at 5 and 0.9 s at 10.
+        # moments. Higher skill levels jink more often: about every 3.2 s at skill 1, 1.9 s at 5 and 1.3 s at 10.
         tp = sub(e.p, self.cam.p)
         tl = vlen(tp)
         chased = tl < 3500 and dot(tp, self.cam.f)/tl > .94
         if chased:
             e.jt -= dt
             if e.jt <= 0:
-                e.jt = rnd(.7, 1.3)*3.2/(.7+.3*self.skill)
+                e.jt = rnd(.7, 1.3)*3.2/(1+1.5*self.sk_f())
                 e.jx, e.jy, e.js = rnd(-.8, .8), rnd(-.8, .8), rnd(.6, 1.5)
         else:
             e.jt = min(e.jt, .3)
@@ -1804,7 +1804,7 @@ class Game:
             e.ab -= dt
             if e.ab <= 0:
                 e.ab, e.abc = 0.0, 5.0
-        elif chased and e.abc <= 0 and random.random() < dt*.12*(.7+.3*self.skill):
+        elif chased and e.abc <= 0 and random.random() < dt*.12*(1+1.5*self.sk_f()):
             self.burn_start(e)
         burn = e.ab > 0
         e.abk += ((1 if burn else 0)-e.abk)*min(1, dt*(8 if burn else 4))
@@ -1841,10 +1841,19 @@ class Game:
                 self.EM.append(Obj(k='M', p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
                 self.audio.play('pew', vol)
 
+    def sk_f(self):
+        """The skill level makes enemies tougher in small, even steps: 0 at skill 1, 1 at skill 10. Hits to destroy go
+        from base hits (Hawk 2, Raider 1, Striker 3) x 1 to x 6, speed from base + 1 to base + 6, rate of fire from 1x to
+        2x, and dodging and lighting afterburners from 1x to 2.5x as often."""
+        return (self.skill-1)/9
+
+    def e_hits(self, t):
+        """Laser hits to destroy a ship: Hawk 2 to 12, Raider 1 to 6, Striker 3 to 18, rounded."""
+        return int(math.floor(TY[t].hp*(1+5*self.sk_f())+.5))
+
     def e_spd(self, t):
-        """Enemy speed in units/s: Hawk 3, Raider 4, Striker 6, plus the skill level, at 100 units/s per step (the
-        same steps as your own speed dial)."""
-        return (TY[t].sp+self.skill)*100
+        """Enemy speed in units/s, at 100 per step of your speed dial: Hawk 4 to 9, Raider 5 to 10, Striker 7 to 12."""
+        return (TY[t].sp+1+5*self.sk_f())*100
 
     def enemy_whoosh(self):
         """The rush of nearby enemy engines: (volume, pan, playback rate). Each ship within 1300 units adds
@@ -1880,8 +1889,8 @@ class Game:
             self.audio.play_pan('burn', .4*min(1, (1000/dist)**1.3), cl(dot(d, self.cam.r)/dist*.7, -.7, .7))
 
     def fire_x(self):
-        """Enemy rate of fire by skill level: 1x at 1-3, 2x at 4-6, 3x at 7-9, 4x at 10."""
-        return 1 if self.skill <= 3 else 2 if self.skill <= 6 else 3 if self.skill <= 9 else 4
+        """Enemy rate of fire by skill level: 1x at skill 1, rising evenly to 2x at skill 10."""
+        return 1+self.sk_f()
 
     def auto_aim(self):
         c = self.cam
@@ -2952,7 +2961,7 @@ class Game:
             s.fill((22, 28, 44), (cx, 427, 158, 230))
             pygame.draw.rect(s, (42, 51, 80), (cx, 427, 158, 230), 1)
             tx(s, T.n, cx+9, 576, '#ff7a7a', 16)
-            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', str(T.hp)+' \u00d7 skill'), ('Speed', str(T.sp)+' + skill'),
+            for j, (k, v) in enumerate((('Points', T.pts), ('Hits', f'{T.hp} to {T.hp*6}'), ('Speed', f'{T.sp+1} to {T.sp+6}'),
                                         ('Missile' if i else 'Lasers', ('1% a hit', '20% dmg', '30% dmg')[i]))):
                 tx(s, k, cx+9, 597+j*18, '#9aabbb', 13)
                 tx(s, v, cx+76, 597+j*18, '#e8ecff', 13)
