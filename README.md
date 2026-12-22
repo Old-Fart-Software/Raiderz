@@ -80,23 +80,43 @@ No environment activation or PowerShell execution-policy change is needed. If `p
 
 ### Linux
 
-The original Linux route uses distribution packages (Python 3.8+ with compatible distro-provided Pygame 2 and NumPy). On Ubuntu/Debian:
+The Linux version uses the system Python (3.8 or newer) with the distribution's Pygame 2 and NumPy packages. No virtual environment or GitHub account is needed. To install it on a Linux computer, run these steps in a terminal.
+
+**1. Install the requirements.** On Ubuntu, Debian or Mint:
 
 ```sh
-sudo apt install python3-pygame python3-numpy
-cd ~/git-projects/Raiderz
+sudo apt install git python3-pygame python3-numpy
+```
+
+On Fedora, use `sudo dnf install git python3-pygame python3-numpy`; on Arch, `sudo pacman -S git python-pygame python-numpy`.
+
+**2. Download the game** into the home folder:
+
+```sh
+cd ~
+git clone https://github.com/Old-Fart-Software/Raiderz.git
+```
+
+Without git, download the ZIP from the repository page (**Code** → **Download ZIP**) and unzip it; the folder is then called `Raiderz-main` instead of `Raiderz`.
+
+**3. Check that it runs:**
+
+```sh
+cd ~/Raiderz
 python3 raiderz.py
 ```
 
-Alternatively, use Python 3.13 with a virtual environment and `requirements.txt` as in the Mac setup, omitting the Homebrew step. Optional spoken alerts use `spd-say` (speech-dispatcher), `espeak-ng`, or `espeak` when one is installed. These speech tools are not required to launch or play. The current code has no built-in macOS or Windows speech backend; synthesized game effects and music work independently of speech.
-
-To add Raiderz to the applications menu (under Games) and put an icon on the desktop, run:
+**4. Add the launcher.** To add Raiderz to the applications menu (under Games) and put an icon on the desktop, run:
 
 ```sh
-linux/install-launcher.sh
+~/Raiderz/linux/install-launcher.sh
 ```
 
-The script is **Linux-only** and uses the system `python3`; install the distro packages for this launcher route. It points the launcher at wherever this folder is; re-run it if you move the folder.
+The script is **Linux-only** and uses the system `python3` with the packages from step 1. It points the launcher at wherever the game folder is; re-run it if you move the folder.
+
+To update to the newest version later, run `cd ~/Raiderz && git pull`. To play with nothing installed at all, open `Raiderz.html` in a web browser instead: it is a single file with the pictures and sounds built in.
+
+Alternatively, use Python 3.13 with a virtual environment and `requirements.txt` as in the Mac setup, omitting the Homebrew step; the launcher script does not use that environment. If the recorded voice files are missing from `sounds`, spoken alerts fall back to `spd-say` (speech-dispatcher), `espeak-ng`, or `espeak` when one is installed. These speech tools are not required to launch or play.
 
 The game starts fullscreen (add `--windowed` to start in a window). F11 toggles fullscreen, and Esc leaves it. Controls match the browser version: mouse, keyboard, joystick/gamepad (stick, button 1 fires, D-pad or W/S for speed), and touch on touchscreens. EXIT GAME closes the program. Sounds are generated when the game starts, which takes a second or two. The cockpit engine sound is a seamless 6.3-second loop cut from "Large Rocket Engine" by freesound_community on Pixabay; it plays faster, higher and brighter as speed rises, and `Raiderz.html` has the same loop built in. The warp sound is "F-106 Fly By" by freesound_community on Pixabay, mixed to mono with its abrupt ending faded out; the jet passes about 2.4 seconds in, as the red shift reaches full. Enemy fire is "Rocket Launcher" (Pixabay sound 307512), trimmed of its leading silence; enemies fire from 750 to 2600 units away, and its volume follows (750 / distance)^1.5: full at 750, about a third at 1500, a sixth at 2600. When `Raiderz.html` changes, the Python port must be updated separately.
 
