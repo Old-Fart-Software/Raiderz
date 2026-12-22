@@ -68,7 +68,7 @@ The screen has two parts: the cockpit view on the left, where you fly and fight,
 | Sector map | The 8 × 8 galaxy: enemy fleets, starbases and your position |
 | Pause and Exit game | Pause or resume the game; end it |
 | Control mode buttons | Joystick, Reverse Y-axis, Mouse, Keyboard, Touch, with a short hint below |
-| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Every enemy's laser hits to destroy are multiplied by it, every enemy's speed goes up by it, enemies you chase dodge more often, and enemies fire faster: twice as often at levels 4-6, three times at 7-9, four times at 10 |
+| Skill level | **−** and **+** set the skill level from 1 to 10 before you launch; it can't be changed during a game. Each level makes the enemies a little tougher: more laser hits to destroy, more speed, faster fire, and more dodging and afterburners. The table under **Enemy ships** gives every level |
 | Energy, Fuel, Damage bars | Each from 0 to 100% |
 | Speed, Score, Sector, Enemies | Your speed out of 10, your points, where you are, and enemy ships on the map; a **+** after the count means more fleets are waiting off the map |
 | Target readout | The targeted ship's type, its points, its distance and its X, Y, Z position from you |
@@ -110,13 +110,30 @@ When you warp into a sector with an enemy fleet, its ships close in and attack. 
 
 **Enemy ships**
 
-| Ship | Points | Laser hits to destroy | Speed | Damage per shot | Description |
+| Ship | Points | Laser hits to destroy (skill 1 to 10) | Speed (skill 1 to 10) | Damage per shot | Description |
 | --- | --- | --- | --- | --- | --- |
-| Hawk | 100 | 2 × skill level | 3 + skill level | 1% a laser bolt | White, boxy and slow to turn; the slowest and most common ship. Fires twin red lasers instead of missiles: weak, but rapid |
-| Raider | 200 | 1 × skill level | 4 + skill level | 20% | Dark wedge with a red stripe; the quickest to turn, and fires most often |
-| Striker | 300 | 3 × skill level | 6 + skill level | 30% | Gray fighter with four swept-forward wings; the fastest, toughest and most dangerous |
+| Hawk | 100 | 2 to 12 | 4 to 9 | 1% a laser bolt | White, boxy and slow to turn; the slowest and most common ship. Fires twin red lasers instead of missiles: weak, but rapid |
+| Raider | 200 | 1 to 6 | 5 to 10 | 20% | Dark wedge with a red stripe; the quickest to turn, and fires most often |
+| Striker | 300 | 3 to 18 | 7 to 12 | 30% | Gray fighter with four swept-forward wings; the fastest, toughest and most dangerous |
 
-Enemy speeds use the same steps as your speed dial: a Hawk at skill level 1 flies at speed 4, a Striker at skill level 10 at speed 16, well beyond your top speed of 10.
+Enemy speeds use the same steps as your speed dial: a Hawk at skill level 1 flies at speed 4, a Striker at skill level 10 at speed 12, beyond your top speed of 10.
+
+**How the skill level changes the enemies**
+
+| Skill | Hawk hits | Raider hits | Striker hits | Hawk speed | Raider speed | Striker speed | Rate of fire | Dodges about every |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2 | 1 | 3 | 4.0 | 5.0 | 7.0 | 1.00× | 3.2 s |
+| 2 | 3 | 2 | 5 | 4.6 | 5.6 | 7.6 | 1.11× | 2.7 s |
+| 3 | 4 | 2 | 6 | 5.1 | 6.1 | 8.1 | 1.22× | 2.4 s |
+| 4 | 5 | 3 | 8 | 5.7 | 6.7 | 8.7 | 1.33× | 2.1 s |
+| 5 | 6 | 3 | 10 | 6.2 | 7.2 | 9.2 | 1.44× | 1.9 s |
+| 6 | 8 | 4 | 11 | 6.8 | 7.8 | 9.8 | 1.56× | 1.7 s |
+| 7 | 9 | 4 | 13 | 7.3 | 8.3 | 10.3 | 1.67× | 1.6 s |
+| 8 | 10 | 5 | 15 | 7.9 | 8.9 | 10.9 | 1.78× | 1.5 s |
+| 9 | 11 | 5 | 16 | 8.4 | 9.4 | 11.4 | 1.89× | 1.4 s |
+| 10 | 12 | 6 | 18 | 9.0 | 10.0 | 12.0 | 2.00× | 1.3 s |
+
+Each level adds the same small step, so the game gets harder evenly from skill 1 to skill 10. Speeds use the steps of your speed dial (your top speed is 10). Lighting afterburners also gets more frequent, up to 2.5 times as often at skill 10.
 
 Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 
@@ -124,7 +141,7 @@ Hawks and Raiders each make up about 40% of enemy ships, and Strikers about 20%.
 
 - Each ship flies straight at you and fires when its nose points at you within range. Hawks fire pairs of red laser bolts, one from each pod, with a high double zap: a pair about every third of a second while lined up on you (faster at higher skill levels). Each bolt does only 1% damage, but they add up quickly. The bolts fly twice as fast as missiles, straight at where you are when they fire, so keep moving and turning to make them miss. Raiders and Strikers fire missiles with a rocket-launcher whoosh.
 - When a ship gets close, it breaks away for 2 to 3 seconds, then turns back for another run.
-- While a ship is in front of you and within range, it dodges: it swerves and speeds up or slows down at random moments. At skill level 1 it changes about every 3 seconds; at level 10, about every second.
+- While a ship is in front of you and within range, it dodges: it swerves and speeds up or slows down at random moments. At skill level 1 it changes about every 3 seconds; at level 10, about every 1.3 seconds.
 - Now and then a ship you are chasing, or one you have just hit, lights its afterburners. For up to 2 seconds it speeds up to nearly twice its speed and turns hard in one direction, trailing a longer white-hot plume. It can't burn again for 5 seconds. Higher skill levels burn sooner after that wait.
 - Enemy engines glow and flicker, and flare brighter whenever a ship speeds up. When a ship comes within about 1300 units you hear the rush of its engines, louder as it closes, from its side of the view, higher in pitch as it comes at you and lower as it pulls away. An afterburner lights with a whoosh and a low rumble.
 - A laser or missile hit adds its damage to your Damage bar, shakes the view and flashes it red. A laser bolt hits with a crackling laser impact and shakes the view less; a missile explodes. At 100% damage your ship is destroyed.
@@ -175,7 +192,7 @@ You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker
 - Watch the map before you warp. Head first for fleets that are close to a starbase, especially where two fleets could both end up next to the same one.
 - Remember that fleets move every second warp, so short hops buy you time; long jumps across the map cost fuel without slowing the enemy.
 - Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%.
-- Take Strikers seriously. Four of their missiles will destroy you, and they take 3 laser hits for each skill level.
+- Take Strikers seriously. Four of their missiles will destroy you, and they take 3 laser hits at skill level 1, rising to 18 at skill level 10.
 - Use the radars. A dot on the rear radar means something is behind you; turn to face it before it lines up a shot.
 - Lead moving targets, since your laser shots keep their original path.
 - Ease off the trigger if your energy runs low; it recharges in a few seconds.

@@ -69,8 +69,8 @@ function warp(x, y) {
 }
 
 test('ships require the requested number of successful laser hits', () => {
-  // base hits are Hawk 2, Raider 1, Striker 3, multiplied by the skill level
-  for(const [skill,kind,hits] of [[1,1,1],[1,0,2],[1,2,3],[4,1,4],[4,0,8],[4,2,12]]) {
+  // base hits are Hawk 2, Raider 1, Striker 3, times 1 at skill 1 rising evenly to times 6 at skill 10, rounded
+  for(const [skill,kind,hits] of [[1,1,1],[1,0,2],[1,2,3],[4,1,3],[4,0,5],[4,2,8],[10,1,6],[10,0,12],[10,2,18]]) {
     run(`counterFixture();skill=${skill};EN=[];FL[0][0]=[${kind}];spawn(FL[0][0]);EN[0].p=[0,0,200];EN[0].cd=99`);
     assert.equal(run('EN[0].hp'), hits);
     for(let hit=1;hit<=hits;hit++) {

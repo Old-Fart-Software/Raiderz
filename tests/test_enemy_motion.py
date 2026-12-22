@@ -24,12 +24,13 @@ class EnemyMotionTests(unittest.TestCase):
         self.g.new_game()
 
     def test_speed_is_base_plus_skill_level(self):
-        """Hawk 3, Raider 4, Striker 6, plus the skill level, at 100 units a second per step."""
+        """Hawk 4 to 9, Raider 5 to 10, Striker 7 to 12 from skill 1 to 10, in even steps, at 100 units a second per step."""
         g = self.g
         for skill in (1, 5, 10):
             g.skill = skill
             for t, base in enumerate((3, 4, 6)):
-                self.assertEqual(g.e_spd(t), (base+skill)*100)
+                want = (base+1+5*(skill-1)/9)*100
+                self.assertAlmostEqual(g.e_spd(t), want)
                 g.EN = []
                 g.spawn([t])
                 e = g.EN[0]
@@ -39,7 +40,7 @@ class EnemyMotionTests(unittest.TestCase):
                 e.sm, e.js, e.abc, e.mode, e.bd, e.mt, e.cd = 1.0, 1.0, 99.0, 'brk', (0, 0, 1), 99.0, 99.0
                 z0 = e.p[2]
                 g.upd_enemy(e, .01)
-                self.assertAlmostEqual(r.vlen(r.sub(e.p, (0, 0, z0)))/.01, (base+skill)*100, delta=1)
+                self.assertAlmostEqual(r.vlen(r.sub(e.p, (0, 0, z0)))/.01, want, delta=1)
 
     def test_how_to_play_opens(self):
         g = self.g

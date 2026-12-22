@@ -341,7 +341,7 @@ OF=[];{const N=12+Math.floor(rnd(0,9)),mk=()=>Array.from({length:Math.floor(rnd(
 {const fr=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(!FL[y][x]&&!SB[y][x])fr.push([x,y]);ps=fr[Math.floor(rnd(0,fr.length))]}
 BASE=null;msgT=0;sbT=0;wpN=0;mvN=0;dmgAl=false;fuelAl=false;overMsg='SHIP DESTROYED';try{speechSynthesis.cancel()}catch(e){}
 energy=100;fuel=100;dmg=0;score=0;th=3;EN=[];LS=[];EM=[];PT=[];paused=false;Object.assign(cam,{r:[1,0,0],u:[0,1,0],f:[0,0,1]});bgI=0;bgD=[0,0,1];bgR=[1,0,0];bgU=[0,1,0];bgT=9;bgLight();st='play';rsh=0;stopMusic();playValk()}
-function spawn(fl){for(const t of fl){const d=rv(1),dist=rnd(2500,3800),p=ad(cam.p,nm([rnd(-1,1),rnd(-.4,.4),rnd(.2,1)]).map((k,i)=>k),0);const dir=nm(ad(ad(cam.r.map(k=>k*rnd(-1,1)),cam.u,rnd(-.4,.4)),cam.f,rnd(.4,1)));const e={t,p:ad(cam.p,dir,dist),r:[1,0,0],u:[0,1,0],f:nm(sub(cam.p,ad(cam.p,dir,dist))),hp:TY[t].hp*skill,mhp:TY[t].hp*skill,cd:rnd(1,3),mode:'atk',mt:0,bd:[0,0,1],jt:0,jx:0,jy:0,js:1,sm:1,gI:1,gk:1,gt:0,gb:0,ab:0,abc:rnd(2,6),abk:0,ax:0,ay:0};turn(e,0,0,0);EN.push(e)}}
+function spawn(fl){for(const t of fl){const d=rv(1),dist=rnd(2500,3800),p=ad(cam.p,nm([rnd(-1,1),rnd(-.4,.4),rnd(.2,1)]).map((k,i)=>k),0);const dir=nm(ad(ad(cam.r.map(k=>k*rnd(-1,1)),cam.u,rnd(-.4,.4)),cam.f,rnd(.4,1)));const e={t,p:ad(cam.p,dir,dist),r:[1,0,0],u:[0,1,0],f:nm(sub(cam.p,ad(cam.p,dir,dist))),hp:eHits(t),mhp:eHits(t),cd:rnd(1,3),mode:'atk',mt:0,bd:[0,0,1],jt:0,jx:0,jy:0,js:1,sm:1,gI:1,gk:1,gt:0,gb:0,ab:0,abc:rnd(2,6),abk:0,ax:0,ay:0};turn(e,0,0,0);EN.push(e)}}
 function moveFleets(kill){const bs=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(SB[y][x])bs.push([x,y]);if(!bs.length)return;const mv=[];
 {const list=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(FL[y][x])list.push({x,y,s:FL[y][x]});for(const o of OF)list.push({x:o.x,y:o.y,s:o.s,o});list.sort(()=>Math.random()-.5);let onC=FL.flat().filter(Boolean).length;const inM=(x,y)=>x>=0&&x<8&&y>=0&&y<8,occ=(x,y)=>inM(x,y)?(FL[y][x]||SB[y][x]):OF.some(o=>o.x==x&&o.y==y);
 for(const f of list){const x=f.x,y=f.y;if(f.o&&onC>=5)continue;let b=bs[0],bd=99;for(const q of bs){const d=Math.max(Math.abs(q[0]-x),Math.abs(q[1]-y));if(d<bd){bd=d;b=q}}if(bd<=1)continue;
@@ -356,10 +356,13 @@ for(let i=0;i<70;i++){const l=rnd(.5,1.4);PT.push({k:'s',p:[...p],v:rv(rnd(200,1
 for(let i=0;i<24;i++){const l=rnd(1.6,3);PT.push({k:'c',p:[...p],v:rv(rnd(80,520)*k),l,L:3,rot:rnd(0,6),sz:rnd(5,16)*k,c:(cols||[[120,126,136],[200,200,205],[230,120,40]])[i%3].join(',')})}}
 function hitFx(p){for(let i=0;i<10;i++)PT.push({k:'s',p:[...p],v:rv(rnd(100,500)),l:rnd(.2,.5),L:.5});PT.push({k:'g',p:[...p],v:[0,0,0],l:.3,L:.3,s:30,c:'120,255,140'})}
 function shoot(){const side=(shotN++%2?1:-1),o=ad(ad(cam.p,cam.r,side*55),cam.u,-30),dir=nm(sub(ad(cam.p,cam.f,3000),o));LS.push({p:ad(o,cam.f,30),v:dir.map(k=>k*5200),l:1.6});energy-=.9;cool=.11;SFX.laser()}
-// enemy rate of fire by skill level: 1x at 1-3, 2x at 4-6, 3x at 7-9, 4x at 10
-const fireX=()=>skill<=3?1:skill<=6?2:skill<=9?3:4;
-// Enemy speed, in the units of your own speed dial (100 units/s per step): Hawk 3, Raider 4, Striker 6, plus the skill level
-function eSpd(t){return (TY[t].sp+skill)*100}
+// The skill level makes enemies tougher in small, even steps, from skill 1 (skF() = 0) to skill 10 (skF() = 1):
+//  hits to destroy: base hits (Hawk 2, Raider 1, Striker 3) x 1 to 6, rounded
+//  speed: Hawk 4 to 9, Raider 5 to 10, Striker 7 to 12, in the steps of your speed dial
+//  rate of fire 1x to 2x; dodging and lighting afterburners 1x to 2.5x as often
+const skF=()=>(skill-1)/9,fireX=()=>1+skF(),eHits=t=>Math.round(TY[t].hp*(1+5*skF()));
+// Enemy speed in units/s, at 100 per step of your speed dial: base + 1 at skill 1, base + 6 at skill 10
+function eSpd(t){return (TY[t].sp+1+5*skF())*100}
 // start an afterburner burn in a random hard-turn direction
 // and play its whoosh and rumble (at 0.4 within 1000 units, falling to 0.16 at 2000 and 0.1 at 3000; panned to its side)
 function abStart(e){const a=rnd(0,6.283);e.ab=rnd(1.4,2);e.ax=Math.cos(a)*1.6;e.ay=Math.sin(a)*1.6;
@@ -367,11 +370,11 @@ function abStart(e){const a=rnd(0,6.283);e.ab=rnd(1.4,2);e.ax=Math.cos(a)*1.6;e.
 function updE(e,dt){const T=TY[e.t],d=sub(cam.p,e.p),dist=len(d);e.mt-=dt;let w;
 if(e.mode==='atk'){w=nm(d);if(dist<750){e.mode='brk';e.mt=rnd(1.8,3);e.bd=nm(ad(rv(1),e.f,1.5))}}else{w=e.bd;if(e.mt<=0)e.mode='atk'}
 // Evasion: while the player has this ship ahead in range, it jinks, swerving and changing speed at random moments.
-// Higher skill levels jink more often: about every 3.2 s at skill 1, 1.5 s at 5 and 0.9 s at 10.
-{const tp=sub(e.p,cam.p),tl=len(tp),chased=tl<3500&&dot(tp,cam.f)/tl>.94;if(chased){e.jt-=dt;if(e.jt<=0){e.jt=rnd(.7,1.3)*3.2/(.7+.3*skill);e.jx=rnd(-.8,.8);e.jy=rnd(-.8,.8);e.js=rnd(.6,1.5)}}else{e.jt=Math.min(e.jt,.3);e.jx=e.jy=0;e.js=1}
+// Higher skill levels jink more often: about every 3.2 s at skill 1, 1.9 s at 5 and 1.3 s at 10.
+{const tp=sub(e.p,cam.p),tl=len(tp),chased=tl<3500&&dot(tp,cam.f)/tl>.94;if(chased){e.jt-=dt;if(e.jt<=0){e.jt=rnd(.7,1.3)*3.2/(1+1.5*skF());e.jx=rnd(-.8,.8);e.jy=rnd(-.8,.8);e.js=rnd(.6,1.5)}}else{e.jt=Math.min(e.jt,.3);e.jx=e.jy=0;e.js=1}
 // Afterburner: now and then while chased (more often at higher skill, and half the time when hit) a ship burns for
 // 1.4-2 s: it speeds up to 1.9x, turns 1.7x tighter in one hard direction and trails a longer plume. Then it must wait 5 s.
-e.abc-=dt;if(e.ab>0){e.ab-=dt;if(e.ab<=0){e.ab=0;e.abc=5}}else if(chased&&e.abc<=0&&Math.random()<dt*.12*(.7+.3*skill))abStart(e);
+e.abc-=dt;if(e.ab>0){e.ab-=dt;if(e.ab<=0){e.ab=0;e.abc=5}}else if(chased&&e.abc<=0&&Math.random()<dt*.12*(1+1.5*skF()))abStart(e);
 e.abk+=((e.ab>0?1:0)-e.abk)*Math.min(1,dt*(e.ab>0?8:4));
 {const s0=e.sm;e.sm+=((e.ab>0?1.9:e.js)-e.sm)*Math.min(1,dt*(e.ab>0?4:2.5));
 // engine glow: a random flicker (a new target brightness every 0.02-0.07 s), flaring up to 1.9x while the ship speeds up or burns
@@ -741,7 +744,7 @@ requestAnimationFrame(frame);
 {
   const ov=document.getElementById('howto'),stage=document.getElementById('htstage'),back=document.getElementById('htback');ov.tabIndex=-1;
   // ship cards come straight from the game's own ship table, so the stats always match the game
-  document.getElementById('htships').innerHTML=TY.map((T,i)=>'<div class="ship"><canvas class="htm" data-m="'+i+'" role="img" aria-label="'+T.n.charAt(0)+T.n.slice(1).toLowerCase()+', rotating 3D model"></canvas><h3>'+T.n+'</h3><dl><dt>Points</dt><dd>'+T.pts+'</dd><dt>Hits</dt><dd>'+T.hp+' &times; skill</dd><dt>Speed</dt><dd>'+T.sp+' + skill</dd><dt>'+(i?'Missile':'Lasers')+'</dt><dd>'+['1% a hit','20% dmg','30% dmg'][i]+'</dd></dl></div>').join('');
+  document.getElementById('htships').innerHTML=TY.map((T,i)=>'<div class="ship"><canvas class="htm" data-m="'+i+'" role="img" aria-label="'+T.n.charAt(0)+T.n.slice(1).toLowerCase()+', rotating 3D model"></canvas><h3>'+T.n+'</h3><dl><dt>Points</dt><dd>'+T.pts+'</dd><dt>Hits</dt><dd>'+T.hp+' to '+T.hp*6+'</dd><dt>Speed</dt><dd>'+(T.sp+1)+' to '+(T.sp+6)+'</dd><dt>'+(i?'Missile':'Lasers')+'</dt><dd>'+['1% a hit','20% dmg','30% dmg'][i]+'</dd></dl></div>').join('');
   const HL=(()=>{const v=[.5,.8,-.3],l=Math.hypot(...v);return v.map(k=>k/l)})();
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const views=[...ov.querySelectorAll('canvas.htm')].map((c,i)=>{
