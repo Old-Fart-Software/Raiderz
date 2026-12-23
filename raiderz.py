@@ -895,7 +895,7 @@ def render_music(kind):
         e, start, mgv, dly, fbv = .13, .05, .6, .14, .22
         length = start+16*8*e+.05+2.6+5.6+2
     n = int(length*SR)
-    saw, oth, dry = np.zeros(n), np.zeros(n), np.zeros(n)
+    saw, oth, dry, gtr = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
 
     def put(buf, t, a):
         i = int(t*SR)
@@ -921,6 +921,50 @@ def render_music(kind):
         put(dry, t, osc('sine', f)*g)
         nh(t, .06, v*.4, 300)
 
+    # electric guitar: a plucked string (Karplus-Strong: a burst of noise fed back through a one-sample average), driven
+    # into tanh distortion, through a 3800 Hz speaker-cabinet low-pass; each pitch is made once and resampled to tune it
+    gcache = {}
+
+    def gbuf(m):
+        if m not in gcache:
+            f = 440*2**((m-69)/12)
+            N, L = int(round(SR/f)), int(SR*1.6)
+            y = np.zeros(L+1)  # one silent sample in front, so the first pass of the average has a sample before the burst
+            s = 1+m*7919
+            for i in range(1, N+1):
+                s = (s*16807) % 2147483647
+                y[i] = s/1073741823.5-1
+            for st in range(N+1, L+1, N):  # each block depends only on the one before it
+                k = min(N, L+1-st)
+                y[st:st+k] = .996*.5*(y[st-N:st-N+k]+y[st-N-1:st-N-1+k])
+            y = y[1:]
+            y = np.tanh(3*y/np.abs(y).max())
+            r = f/(SR/(N+.5))  # the averaging adds half a sample of delay: resample to the exact pitch
+            gcache[m] = np.interp(np.arange(int((L-1)/r))*r, np.arange(L), y)
+        return gcache[m]
+
+    def ng(t, d, m, v):
+        ln = int((d+.03)*SR)
+        n1, n2, n3 = int(.01*SR), int(max(.012, d*.65)*SR), int(d*SR)
+        env = np.concatenate([expseg(.0001, v, n1), np.full(n2-n1, v), expseg(v, .0001, n3-n2), np.full(ln-n3, .0001)])
+        put(gtr, t, gbuf(m)[:ln]*env[:len(gbuf(m)[:ln])])
+
+    # drums: a bass drum (a sine dropping 150 -> 42 Hz over 0.12 s, with a click) and a snare (a noise burst over a
+    # falling 200 -> 150 Hz triangle tone)
+    def kd(t, v):
+        ln = int(.35*SR)
+        f = np.concatenate([expseg(150, 42, int(.12*SR)), np.full(ln-int(.12*SR), 42.0)])
+        g = np.concatenate([expseg(v, .0001, int(.32*SR)), np.full(ln-int(.32*SR), .0001)])
+        put(dry, t, osc('sine', f)*g)
+        nh(t, .012, v*.5, 2500)
+
+    def sn(t, v):
+        nh(t, .18, v, 1800)
+        ln = int(.14*SR)
+        f = np.concatenate([expseg(200, 150, int(.08*SR)), np.full(ln-int(.08*SR), 150.0)])
+        g = np.concatenate([expseg(v*.8, .0001, int(.12*SR)), np.full(ln-int(.12*SR), .0001)])
+        put(dry, t, osc('triangle', f)*g)
+
     if kind == 'valk':
         t0 = start
         G = [[71, 74, 78], [83, 81, 78], [76, 79, 83], [86, 83, 79], [78, 81, 86], [85, 81, 78], [83, 86, 90], [90, 86, 83], [81, 83, 86]]
@@ -935,14 +979,22 @@ def render_music(kind):
             B, r, g, th_ = bar(b), R[b], G[b-2], (4 if b == 6 else 3)
             for q in range(3):
                 T, p = B+q*3*e, g[q]
-                nt(T, 1.5*e, p, 'square', .055); nt(T+1.5*e, .5*e, p, 'square', .055); nt(T+2*e, e, p, 'square', .055)
+                # the theme, on electric guitar an octave down from the old square-wave lead
+                ng(T, 1.5*e, p-12, .12); ng(T+1.5*e, .5*e, p-12, .12); ng(T+2*e, e, p-12, .12)
+                # the theme's notes again, three octaves down, as a sawtooth bass line with the same staccato rhythm
+                nt(T, 1.5*e, p-36, 'sawtooth', .07); nt(T+1.5*e, .5*e, p-36, 'sawtooth', .07); nt(T+2*e, e, p-36, 'sawtooth', .07)
+                # a beat in the theme's rhythm: bass drum on its long first note, a light snare on the short one, a full
+                # snare on the last
+                kd(T, .45); sn(T+1.5*e, .1); sn(T+2*e, .28)
                 nt(T, 1.4*e, r+(7 if q == 1 else 0), 'triangle', .22)
                 for o in (0, 2):
                     for i in (0, th_, 7):
                         nt(T+o*e, e*.7, r+24+i, 'sawtooth', .02)
                 tp(T, .08 if q else .22)
         B = bar(11)
-        nt(B, 9*e, 83, 'square', .06)
+        ng(B, 9*e, 83-12, .13)
+        nt(B, 9*e, 83-36, 'sawtooth', .07)
+        kd(B, .2); sn(B, .15)
         for m in (47, 59):
             nt(B, 9*e, m, 'triangle', .22)
         for m in (59, 62, 66, 71):
@@ -988,7 +1040,7 @@ def render_music(kind):
         ch(tf+2.6, Dn, [26, 38, 50], 5.6); nh(tf+2.6, 3.2, .15, 4000)
         for i in range(24):
             tp(tf+2.6+i*.14, .05+i*.012)
-    mg = (filt(saw, 'lowpass', 2200.0)+filt(oth, 'lowpass', 6000.0)+dry)*mgv
+    mg = (filt(saw, 'lowpass', 2200.0)+filt(oth, 'lowpass', 6000.0)+filt(gtr, 'lowpass', 3800.0)+dry)*mgv
     D = int(dly*SR)
     dl = np.zeros(n)
     for st in range(D, n, D):
@@ -1176,6 +1228,7 @@ class Audio:
         self.ok = pygame.mixer.get_init() is not None
         self.snd, self.amb, self.blips, self.cracks = {}, {}, [], []
         self.music = {}
+        self.cur_music = None  # what the music channel is playing: 'title', 'coda' or None
         self.amb_level, self.amb_ch = None, 0
         self.siren_on = False
         self.nFT = 0.0
@@ -1227,8 +1280,19 @@ class Audio:
                     self.wh[k] = self._mk(np.interp(np.arange(m)*(len(a)/m), np.arange(len(a2)), a2))
             self.blips = [self._mk(blip()) for _ in range(20)]
             self.cracks = [self._mk(crack()) for _ in range(12)]
-            for k in ('valk', 'coda'):
-                self.music[k] = self._mk(render_music(k))
+            for k in ('coda',):  # (the old launch music, 'valk', is no longer played)
+                win = recording('win-music.wav') if k == 'coda' else None
+                if win is not None:
+                    # the victory music: Charpentier's Te Deum prelude at double tempo as industrial rock
+                    # (made from music/te-deum-prelude.mid by tools/make_win_music.py)
+                    a, rate = win
+                    self.music[k] = self._mk(.8*np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
+                else:
+                    self.music[k] = self._mk(render_music(k))
+            ttl = recording('title-music.wav')  # the opening-screen music, 21 s (tools/make_title_music.py)
+            if ttl is not None:
+                a, rate = ttl
+                self.music['title'] = self._mk(.7*np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
                 if self.pending_music == k:
                     self.play_music(k)
         except Exception as ex:  # audio is optional; never take the game down
@@ -1240,6 +1304,12 @@ class Audio:
         c = self.snd[name].play()
         if c:
             c.set_volume(cl(vol, 0, 1))
+
+    def stop_effects(self):
+        """Stop every one-shot sound still playing (the warp, explosions...): all but the reserved channels."""
+        if self.ok:
+            for i in range(6, pygame.mixer.get_num_channels()):
+                pygame.mixer.Channel(i).stop()
 
     def play_pan(self, name, vol, pan):
         """Play a sound at volume vol, panned from -1 (left) to 1 (right)."""
@@ -1279,8 +1349,14 @@ class Audio:
         """A spoken warning: its recording, or the system's speech if the recording is missing."""
         if self.ok and key in self.snd:
             self.play(key)
+            self.voice_end = now()+self.snd[key].get_length()
         else:
             say(text, low)
+            self.voice_end = now()+1.8
+
+    def voice_free(self):
+        """True when no spoken warning is still playing (with a short gap after the last one)."""
+        return now() >= getattr(self, 'voice_end', 0)+.15
 
     def play_crack(self):
         if self.ok and self.cracks:
@@ -1292,6 +1368,7 @@ class Audio:
         if k in self.music:
             self.pending_music = None
             self.ch[self.MUSIC].play(self.music[k])
+            self.cur_music = k
         else:
             self.pending_music = k
 
@@ -1299,6 +1376,18 @@ class Audio:
         if self.ok:
             self.pending_music = None
             self.ch[self.MUSIC].fadeout(40)
+            self.cur_music = None
+
+    def title(self, on):
+        """The opening-screen music: the 'Moonlight' Sonata as rock, played once each time the opening screen comes up."""
+        if not self.ok or 'title' not in self.music:
+            return
+        if on and self.cur_music != 'title':  # (cuts off the victory music when you go back to the opening screen)
+            self.ch[self.MUSIC].play(self.music['title'])
+            self.cur_music = 'title'
+        elif not on and self.cur_music == 'title':
+            self.ch[self.MUSIC].fadeout(300)
+            self.cur_music = None
 
     def ambient(self, on, level):
         if not self.ok:
@@ -1613,7 +1702,7 @@ class Game:
             cd = [c for c in ed if dm(*c) >= 2]
         random.shuffle(cd)
         OF = []
-        N = 12+math.floor(rnd(0, 9))
+        N = self.fleet_n()
         mk = lambda: [random.choice((0, 0, 1, 1, 2)) for _ in range(math.floor(rnd(2, 5)))]
         inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
         ci = 0
@@ -1647,7 +1736,7 @@ class Game:
         self.bg_light()
         self.st, self.rsh = 'play', 0.0
         self.audio.stop_music()
-        self.audio.play_music('valk')
+        self.audio.stop_music()  # a game launches without music (the opening-screen music stops)
 
     def spawn(self, fl):
         c = self.cam
@@ -1840,6 +1929,10 @@ class Game:
             else:  # Raiders and Strikers fire missiles (1100 units/s, 20% and 30%) with the rocket-launcher sound
                 self.EM.append(Obj(k='M', p=ad(e.p, e.f, 60), v=mul(nm(ad(e.f, nm(d))), 1100), l=4, dm=(10, 20, 30)[e.t]))
                 self.audio.play('pew', vol)
+
+    def fleet_n(self):
+        """Enemy fleets at the start of a game, by skill level: 6 at 1-3, 12 at 4-6, 15 at 7-9, 20 at 10."""
+        return 6 if self.skill <= 3 else 12 if self.skill <= 6 else 15 if self.skill <= 9 else 20
 
     def sk_f(self):
         """The skill level makes enemies tougher in small, even steps: 0 at skill 1, 1 at skill 10. Hits to destroy go
@@ -2061,7 +2154,7 @@ class Game:
         if self.dmg > 50:
             if not self.dmgAl:
                 self.nD = t+.65
-            if t >= self.nD:
+            if t >= self.nD and self.audio.voice_free():  # one voice at a time: wait while the other is speaking
                 self.audio.voice('vdamage', 'Damage status critical!', low=True)
                 self.nD += 5*1.23
                 if self.nD < t:
@@ -2072,7 +2165,7 @@ class Game:
         if self.fuel <= 25:
             if not self.fuelAl:
                 self.nF = t+1.05
-            if t >= self.nF:
+            if t >= self.nF and self.audio.voice_free():
                 self.audio.voice('vfuel', 'Fuel status critical!')
                 self.nF += 5*2
                 if self.nF < t:
@@ -2389,20 +2482,7 @@ class Game:
                     pygame.draw.line(A, (153, 48, 24), ipt(Pm), ipt(Q), max(1, int(r)))
                 circle(A, (255, 208, 160), Pm, r*.7)
             v.blit(A, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
-        for p in self.PT:
-            if p.k != 'c':
-                continue
-            Pp = self.pr(p.p)
-            if Pp[2] < 5:
-                continue
-            r = min(2000, max(2, p.sz/Pp[2]*F))
-            a = p.rot+p.l*6
-            pts = []
-            for i in range(3):
-                t = a+i*2.1+(.5 if i == 1 else 0)
-                pts.append((Pp[0]+math.cos(t)*r, Pp[1]+math.sin(t)*r))
-            pygame.draw.polygon(v, p.c, pts)
-            pygame.draw.polygon(v, (0, 0, 0), pts, 1)
+        # debris ('c' particles) is not drawn as shapes: each piece shows only as the trail of glowing embers it leaves
         sparks = False
         for p in self.PT:
             if p.k == 'g':
@@ -2666,9 +2746,10 @@ class Game:
         s.fill((26, 58, 74), (1332, by, 124, 32))
         pygame.draw.rect(s, (127, 232, 255), (1332, by, 124, 32), 1)
         tx(s, 'HOW TO PLAY', 1394, by+21, '#fff', 14, 'center')
-        s.fill((90, 26, 26), (1462, by, 112, 32))
-        pygame.draw.rect(s, (192, 80, 80), (1462, by, 112, 32), 1)
-        tx(s, 'EXIT GAME', 1518, by+22, '#fff', 15, 'center')
+        ex = self.st in ('title', 'exit')  # EXIT GAME only on the opening screen; ABORT during a game
+        s.fill((90, 26, 26) if ex else (90, 58, 16), (1462, by, 112, 32))
+        pygame.draw.rect(s, (192, 80, 80) if ex else (224, 160, 64), (1462, by, 112, 32), 1)
+        tx(s, 'EXIT GAME' if ex else 'ABORT', 1518, by+22, '#fff', 15, 'center')
         for b in BTN:
             isrev = b.k == 'rev'
             on = self.revY if isrev else self.mode == b.k
@@ -2759,13 +2840,13 @@ class Game:
         if st == 'title':
             shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
             T('RAIDERZ', 380, 110, '#5dff7a')
-            T('Revision E4', 418, 24, '#7fe8ff')
-            T('Hunt down the enemy fleets.', 450, 26, '#9ab')
+            T('Revision E5', 418, 24, '#7fe8ff')
+            T('Destroy enemy fighters. Protect Star Bases. Stay alive!', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
             T('Original Game by David W. Irish', 710, 22, '#9ab')
             T('with help and porting by Roland Teague', 744, 22, '#9ab')
-            if self.audio.ok and 'valk' not in self.audio.music:
+            if self.audio.ok and 'coda' not in self.audio.music:
                 T('preparing sound…', 680, 14, '#5a6a8a')
         elif self.paused:
             shade(s, (0, 0, VW, LH), (0, 0, 0), .5)
@@ -2934,7 +3015,7 @@ class Game:
         s.blit(pn, (752, 166))
         pygame.draw.rect(s, (42, 51, 80), (751, 165, 208, 414), 1)
         y = 592
-        for item in [(1, 'Sector map:', ' fleets (red), starbases (yellow), you (green)'), (2, 'Pause, How To Play', ' and Exit game'),
+        for item in [(1, 'Sector map:', ' fleets (red), starbases (yellow), you (green)'), (2, 'Pause, How To Play', ' and Exit game (Abort during a game)'),
                      (3, 'Control mode', ' buttons'), (4, 'Energy, fuel, damage', ''),
                      (5, 'Speed, score, sector, enemies', ' (+ = more waiting)'), (6, 'Target:', ' type, points, distance')]:
             y = keyitem(*item, 707, y, 296)+5
@@ -3047,6 +3128,7 @@ class Game:
         active = not self.paused and self.st in ('play', 'warp')
         self.audio.ambient(active, 1 if self.st == 'warp' else (self.th if self.fuel > 0 else 0))
         self.audio.siren(self.dmg > 50 and active)
+        self.audio.title(self.st == 'title')
         self.audio.whoosh(active, *self.enemy_whoosh())
         self.audio.fuel_tone(self.fuel <= 25 and active)
         if self.ht:
@@ -3057,6 +3139,18 @@ class Game:
         elif self.st in ('title', 'over', 'win'):
             self.step_particles(dt, False)
         self.render()
+
+    def abort_game(self):
+        """Abort: end the game at once and go back to the title screen (whose button is Exit again); the music starts
+        as usual when you launch the next game."""
+        self.audio.stop_music()
+        self.audio.stop_effects()
+        self.set_paused(False)
+        self.mdown, self.tid = False, None
+        self.EN, self.LS, self.EM, self.PT, self.BASE = [], [], [], [], None
+        self.dmgAl = self.fuelAl = False
+        self.msgT = self.sbT = self.rsh = self.flash = self.shake = 0
+        self.st = 'title'
 
     def set_paused(self, p):
         self.paused = p
@@ -3069,7 +3163,9 @@ class Game:
             elif 1332 <= mx <= 1456:
                 self.ht_show()
             elif 1462 <= mx <= 1574:
-                raise SystemExit
+                if self.st in ('title', 'exit'):
+                    raise SystemExit
+                self.abort_game()
             return
         if 560 <= my <= 592:
             if self.st == 'title':
