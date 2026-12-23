@@ -17,7 +17,7 @@ Raiderz is a single web page, `Raiderz.html`, that runs in any modern browser wi
 
 1. Open `Raiderz.html` in your browser. The title screen shows **RAIDERZ** and the revision number.
 2. Pick a control mode with the buttons in the control panel on the right: **Joystick**, **Mouse**, **Keyboard** or **Touch**. Mouse is selected at first.
-3. Click the cockpit view, tap it, or press **Space** to launch. The opening music plays as the game begins.
+3. Click the cockpit view, tap it, or press **Space** to launch. The opening-screen music stops as the game begins.
 
 After a win or a loss, click, tap or press Space to return to the title screen, then launch again for a new game.
 
