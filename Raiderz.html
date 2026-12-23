@@ -51,7 +51,7 @@ hzap(v){const a=A(),n0=a.currentTime;[[0,1,1],[.05,.94,.8]].forEach(([dl,pm,vm])
  [['sine',2100,1],['sawtooth',2100,.35],['triangle',4200,.2]].forEach(([ty,f0,k])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.setValueAtTime(f0*pm,n);o.frequency.exponentialRampToValueAtTime(f0*pm*.4,n+.05);o.frequency.exponentialRampToValueAtTime(f0*pm*.15,n+.2);og.gain.value=k;o.connect(og);og.connect(gn);o.start(n);o.stop(n+.21)})})},
 buzz(v){if(!lhBuf)return;const a=A(),s=a.createBufferSource(),gn=a.createGain();s.buffer=lhBuf;gn.gain.value=v;s.connect(gn);gn.connect(a.destination);s.start()},
 // a spoken warning: its recording, or the browser's own speech until the recording is decoded
-voice(buf,text,pitch){if(buf){const a=A(),s=a.createBufferSource(),gn=a.createGain();s.buffer=buf;gn.gain.value=.75;s.connect(gn);gn.connect(a.destination);s.start()}else say(text,0,pitch)},
+voice(buf,text,pitch){if(buf){const a=A(),s=a.createBufferSource(),gn=a.createGain();s.buffer=buf;gn.gain.value=.75;s.connect(gn);gn.connect(a.destination);s.start();voiceEnd=performance.now()/1000+buf.duration}else{say(text,0,pitch);voiceEnd=performance.now()/1000+1.8}},
 pew(v){if(fireBuf){const a=A(),s=a.createBufferSource(),gn=a.createGain();s.buffer=fireBuf;gn.gain.value=v;s.connect(gn);gn.connect(a.destination);s.start();return}// recording; else two beeps
 tn('square',1600,380,.09,.05*v);setTimeout(()=>{try{tn('square',1600,380,.09,.05*v)}catch(e){}},130)},
 boom(v){nz('lowpass',2500,50,1.6,.7*v,.7);nz('lowpass',260,22,3.4,v,1.2);tn('sine',60,14,3.2,v);tn('sine',40,12,3.6,.8*v);nz('highpass',4000,1200,.5,.14*v);setTimeout(()=>{try{nz('lowpass',200,25,2,.7*v,1);tn('sine',48,13,1.8,.6*v)}catch(e){}},420)},
@@ -412,8 +412,9 @@ if(BASE){BASE.ang+=.5*dt;const bd=len(sub(BASE.p,cam.p));if(bd<100&&!BASE.inn){B
 // Spoken warnings, on every 5th repeat of their alarm sound, in the quiet just after it: the damage alarm loops every
 // 1.23 s, so "Damage status critical!" (in a lower voice) comes 0.65 s into repeats 1, 6, 11... (every 6.1 s); the fuel
 // warning beeps every 2 s, so "Fuel status critical!" comes 1.05 s into beeps 1, 6, 11... (every 10 s)
-{const now=performance.now()/1000;if(dmg>50){if(!dmgAl)nD=now+.65;if(now>=nD){try{SFX.voice(vdBuf,'Damage status critical!',.8)}catch(e){}nD+=5*1.23;if(nD<now)nD=now+5*1.23}dmgAl=true}else dmgAl=false;
- if(fuel<=25){if(!fuelAl)nF=now+1.05;if(now>=nF){try{SFX.voice(vfBuf,'Fuel status critical!')}catch(e){}nF+=5*2;if(nF<now)nF=now+5*2}fuelAl=true}else fuelAl=false}shake=Math.max(0,shake-dt*1.8);
+// Only one voice speaks at a time: a warning that falls due while the other is still speaking waits until it has finished.
+{const now=performance.now()/1000,free=now>=voiceEnd+.15;if(dmg>50){if(!dmgAl)nD=now+.65;if(now>=nD&&free){try{SFX.voice(vdBuf,'Damage status critical!',.8)}catch(e){}nD+=5*1.23;if(nD<now)nD=now+5*1.23}dmgAl=true}else dmgAl=false;
+ if(fuel<=25){if(!fuelAl)nF=now+1.05;if(now>=nF&&now>=voiceEnd+.15){try{SFX.voice(vfBuf,'Fuel status critical!')}catch(e){}nF+=5*2;if(nF<now)nF=now+5*2}fuelAl=true}else fuelAl=false}shake=Math.max(0,shake-dt*1.8);
 let best=-1;tgt=null;for(const e of EN){const d=sub(e.p,cam.p),z=dot(d,cam.f);if(z>0){const c=z/len(d);if(c>best){best=c;tgt=e}}}
 if(dmg>=100){st='over';boom(cam.p,2)}
 else if(sectorCleared){FL[ps[1]][ps[0]]=null;score+=250;checkBases(mvN>2);if(!SB.flat().some(Boolean)){st='over';overMsg='ALL STARBASES DESTROYED';return}if(FL.every(r=>r.every(c=>!c))&&!OF.length){sbLeft=SB.flat().filter(Boolean).length;sbBonus=sbLeft*1000;score+=sbBonus;st='win';playCoda()}}}
@@ -565,7 +566,7 @@ for(let b=2;b<11;b++){const B=bar(b),r=R[b],g=G[b-2],th_=b==6?4:3;for(let q=0;q<
  // a beat in the theme's rhythm: bass drum on its long first note, a light snare on the short one, a full snare on the last
  kd(T,.45);sn(T+1.5*e,.1);sn(T+2*e,.28);nt(T,1.4*e,r+(q==1?7:0),'triangle',.22);for(const o of[0,2])for(const i of[0,th_,7])nt(T+o*e,e*.7,r+24+i,'sawtooth',.02);tp(T,q?.08:.22)}}
 {const B=bar(11);ng(B,9*e,83-12,.13);nt(B,9*e,83-36,'sawtooth',.07);kd(B,.2);sn(B,.15);[47,59].forEach(m=>nt(B,9*e,m,'triangle',.22));[59,62,66,71].forEach(m=>nt(B,9*e,m,'sawtooth',.03));tp(B,.35);nh(B,1.2,.12,4000)}}catch(x){}}
-let amb=null,nBp=0,engBuf=null,engDec=0,warpBuf=null,fireBuf=null,whBuf=null,abBuf=null,lhBuf=null,buzzT=0,lfBuf=null,daBuf=null,plBuf=null,vfBuf=null,vdBuf=null,sbBuf=null,vsBuf=null,warpSrc=null,winBuf=null;
+let amb=null,nBp=0,engBuf=null,engDec=0,warpBuf=null,fireBuf=null,whBuf=null,abBuf=null,lhBuf=null,buzzT=0,lfBuf=null,daBuf=null,plBuf=null,vfBuf=null,vdBuf=null,sbBuf=null,vsBuf=null,warpSrc=null,winBuf=null,voiceEnd=0;
 // Enemy engines: a 4 s seamless loop of engine rush (sounds/enemy-whoosh.wav), heard as enemies come within 1300 units, and
 // the afterburner's whoosh over a low bass rumble (sounds/afterburner.wav, 2.6 s); both made by tools/make_enemy_sounds.py
 // a Hawk's laser hitting you: a laser impact recording (sounds/laser-hit.wav, 1.4 s)

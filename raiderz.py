@@ -1349,8 +1349,14 @@ class Audio:
         """A spoken warning: its recording, or the system's speech if the recording is missing."""
         if self.ok and key in self.snd:
             self.play(key)
+            self.voice_end = now()+self.snd[key].get_length()
         else:
             say(text, low)
+            self.voice_end = now()+1.8
+
+    def voice_free(self):
+        """True when no spoken warning is still playing (with a short gap after the last one)."""
+        return now() >= getattr(self, 'voice_end', 0)+.15
 
     def play_crack(self):
         if self.ok and self.cracks:
@@ -2148,7 +2154,7 @@ class Game:
         if self.dmg > 50:
             if not self.dmgAl:
                 self.nD = t+.65
-            if t >= self.nD:
+            if t >= self.nD and self.audio.voice_free():  # one voice at a time: wait while the other is speaking
                 self.audio.voice('vdamage', 'Damage status critical!', low=True)
                 self.nD += 5*1.23
                 if self.nD < t:
@@ -2159,7 +2165,7 @@ class Game:
         if self.fuel <= 25:
             if not self.fuelAl:
                 self.nF = t+1.05
-            if t >= self.nF:
+            if t >= self.nF and self.audio.voice_free():
                 self.audio.voice('vfuel', 'Fuel status critical!')
                 self.nF += 5*2
                 if self.nF < t:

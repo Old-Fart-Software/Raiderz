@@ -184,6 +184,8 @@ The game warns you by sight and sound, so you can react without watching the pan
 | Starbase destroyed | Enemy fleets destroy a starbase | "Starbase Destroyed!" in red for 5 seconds | Three long alarm tones, and a male voice saying "A Starbase has been destroyed." |
 | Lasers offline | You are in a starbase sector | "LASERS OFFLINE - STARBASE SECTOR" in yellow at the top of the view | Nothing |
 
+When damage and fuel are both critical, the two voices take turns: one never starts while the other is still speaking.
+
 The damage and fuel warnings stop as soon as you dock at a starbase. The spoken warnings are recordings built into the game, so they sound the same on every device.
 
 ## Scoring and tips
