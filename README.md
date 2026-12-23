@@ -1,6 +1,6 @@
 # Raiderz — web and Python desktop game
 
-David W. Irish’s Raiderz game, with a self-contained browser version and a standalone Python desktop port. The current game revision is **E2**. **`Raiderz.html` is the canonical filename for browser updates.**
+David W. Irish’s Raiderz game, with a self-contained browser version and a standalone Python desktop port. The current game revision is **E5**. **`Raiderz.html` is the canonical filename for browser updates.**
 
 The game is a self-contained HTML file with inline JavaScript and styling. Open `Raiderz.html` in a modern browser and click or tap the game to start and enable audio. The game panel offers mouse, keyboard, joystick, and touch controls. No build step or package installation is required.
 
