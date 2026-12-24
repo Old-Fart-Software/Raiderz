@@ -25,6 +25,8 @@ An additional test in each engine spawns all three ship types with their actual 
 
 `test_enemy_motion.py` checks the Python version only. It flies each ship type in a straight line at skill levels 1, 5 and 10 and checks its speed: Hawk 4 to 9, Raider 5 to 10 or Striker 7 to 12 from skill 1 to 10, in even steps, at 100 units a second per step (the steps of the player's speed dial). It also starts games at several skill levels and checks the number of enemy fleets, on the map and still off it: 6 at skill 1-3, 12 at 4-6, 15 at 7-9 and 20 at 10. And it opens the How To Play screen, whose cockpit picture draws enemy ships without their in-flight state.
 
+`test_win_sequence.py` also checks the Python version only. It destroys the last enemy and checks the victory sequence: the summary appears a line at a time, 2 seconds apart, each line with one explosion sound; the ship keeps coasting while steering, speed keys and pausing do nothing; and clicking or pressing Space to continue works only once the whole summary is up. It also checks that the opening screen, after a game, puts the background picture straight ahead and drifts the ship forward at speed 3 without steering.
+
 ## Run the Python and browser checks
 
 From the repository, after installing the Python dependencies as described in the main README:
