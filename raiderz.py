@@ -1612,6 +1612,7 @@ class Game:
         self.EN, self.LS, self.EM, self.PT = [], [], [], []
         self.cool, self.BASE, self.msgT, self.msg, self.sbT, self.wpN, self.mvN = 0.0, None, 0.0, '', 0.0, 0, 0
         self.sbBonus = self.sbLeft = 0
+        self.winAt, self.winStep = 0.0, 0
         self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
         self.skill = 1  # skill level, 1 to 10: makes the enemies tougher in even steps (see sk_f)
         self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
@@ -2198,7 +2199,63 @@ class Game:
                 self.sbBonus = self.sbLeft*1000  # 1000 points for each starbase still standing
                 self.score += self.sbBonus
                 self.st = 'win'
+                self.mdown = False
+                self.winAt, self.winStep = now(), 0  # when the victory music starts
                 self.audio.play_music('coda')
+
+    # After the last fleet falls: no more control of the ship, but it coasts on (at least at speed 2, so the stars keep
+    # drifting past), explosions finish, and every 2 s of the victory music a new line of the summary appears with a
+    # close-range enemy explosion sound: at 2 s, 4 s, 6 s and 8 s. Clicking to continue works from 9 s, when the prompt shows.
+    WIN_CUE = (2, 4, 6, 8)
+
+    # The opening screen: whenever it comes up, the current background picture is placed straight ahead (after a game the
+    # ship may be facing away from it), and while it shows the ship drifts forward at speed 3 so the stars stream past.
+    # Nothing steers it until a game starts.
+    last_st = ''
+
+    def title_view(self):
+        c = self.cam
+        self.bgD, self.bgR, self.bgU = tuple(c.f), tuple(c.r), tuple(c.u)
+        self.bgT, self.bgSw, self.skyK = 9.0, False, None
+        self.bg_light()
+
+    def title_update(self, dt):
+        if self.last_st != 'title':
+            self.title_view()
+        self.bgT += dt
+        self.sbT -= dt
+        self.flash = max(0, self.flash-dt*1.6)
+        self.shake = max(0, self.shake-dt*1.8)
+        self.cam.p = ad(self.cam.p, self.cam.f, 300*dt)
+        self.step_particles(dt, False)
+
+    def win_ready(self):
+        return now() >= self.winAt+9
+
+    def win_update(self, dt):
+        cam = self.cam
+        self.sbT -= dt
+        self.bgT += dt
+        self.rsh = max(0, self.rsh-dt/.7)
+        cam.p = ad(cam.p, cam.f, max(2, self.th)*100*dt)
+        for l in self.LS:
+            l.p = ad(l.p, l.v, dt)
+            l.l -= dt
+        self.LS = [l for l in self.LS if l.l > 0]
+        for m in self.EM:
+            m.p = ad(m.p, m.v, dt)
+            m.l -= dt
+        self.EM = [m for m in self.EM if m.l > 0]
+        self.step_particles(dt, True)
+        self.flash = max(0, self.flash-dt*1.6)
+        self.shake = max(0, self.shake-dt*1.8)
+        self.msgT -= dt
+        if self.BASE:
+            self.BASE.ang += .5*dt
+        t = now()-self.winAt
+        while self.winStep < len(self.WIN_CUE) and t >= self.WIN_CUE[self.winStep]:
+            self.winStep += 1
+            self.audio.play('boom', 1)
 
     def step_particles(self, dt, full):
         PT = self.PT
@@ -2673,7 +2730,7 @@ class Game:
         for p in ('This game was inspired by the classic Atari 8-bit game Star Raiders from 1979.',
                   'Programmed by David W. Irish, using Claude AI. Take a bow, Claude, you’re AWESOME!',
                   'with help and porting by Roland Teague',
-                  'Email: priscus.forem@gmail.com'):
+                  'Email or Paypal: dwirish@comcast.net'):
             if p.startswith('with help'):
                 y -= 5  # sits right under the Programmed-by line
             co = '#7fe8ff' if p.startswith('Email') else '#9ab'
@@ -2857,10 +2914,19 @@ class Game:
             shade(s, (0, 0, VW, LH), (60, 0, 0), .6)
             T(self.overMsg, 420, 44, '#ff4a4a'); T('SCORE '+str(self.score), 480, 28); T('CLICK TO CONTINUE', 560, 24, '#9ab')
         elif st == 'win':
-            shade(s, (0, 0, VW, LH), (0, 40, 10), .6)
-            T('ALL FLEETS DESTROYED', 420, 50, '#5dff7a')
-            T('STARBASE BONUS  '+str(self.sbLeft)+' x 1000 = '+str(self.sbBonus), 474, 22, '#ffd34a')
-            T('SCORE '+str(self.score), 520, 28); T('CLICK TO CONTINUE', 590, 24, '#9ab')
+            shade(s, (0, 0, VW, LH), (0, 40, 10), .3)
+            n = self.winStep
+            if n >= 1:
+                T('Congratulations!', 150, 72, '#5dff7a')
+            if n >= 2:
+                T('You defeated all enemy ships!', 235, 34); T('and saved the federation!', 280, 34)
+            if n >= 3:
+                T('You saved '+str(self.sbLeft)+(' starbase' if self.sbLeft == 1 else ' starbases'), 350, 28, '#ffd34a')
+                T('STARBASE BONUS  '+str(self.sbLeft)+' x 1000 = '+str(self.sbBonus), 392, 22, '#ffd34a')
+            if n >= 4:
+                T('SCORE '+str(self.score), 480, 60)
+            if self.win_ready():
+                T('CLICK TO CONTINUE', 580, 24, '#9ab')
 
     def render(self):
         s = self.screen
@@ -3136,8 +3202,13 @@ class Game:
             return
         if active:
             self.update(dt)
-        elif self.st in ('title', 'over', 'win'):
+        elif self.st == 'win':
+            self.win_update(dt)
+        elif self.st == 'title':
+            self.title_update(dt)
+        elif self.st == 'over':
             self.step_particles(dt, False)
+        self.last_st = self.st
         self.render()
 
     def abort_game(self):
@@ -3159,7 +3230,8 @@ class Game:
         mx, my = self.mx, self.my
         if 416 <= my <= 448:
             if 1206 <= mx <= 1326:
-                self.set_paused(not self.paused)
+                if self.st != 'win':
+                    self.set_paused(not self.paused)
             elif 1332 <= mx <= 1456:
                 self.ht_show()
             elif 1462 <= mx <= 1574:
@@ -3209,9 +3281,11 @@ class Game:
             else:
                 self.new_game()
             return
-        if self.st in ('over', 'win'):
+        if self.st == 'over' or (self.st == 'win' and self.win_ready()):
             self.audio.stop_music()
             self.st = 'title'
+            return
+        if self.st == 'win' and mx < VW:
             return
         if mx >= VW:
             self.panel_click()
@@ -3232,9 +3306,11 @@ class Game:
             else:
                 self.new_game()
             return
-        if self.st in ('over', 'win'):
+        if self.st == 'over' or (self.st == 'win' and self.win_ready()):
             self.audio.stop_music()
             self.st = 'title'
+            return
+        if self.st == 'win' and x < VW:
             return
         if x >= VW:
             self.panel_click()
@@ -3273,7 +3349,9 @@ class Game:
         names = {pygame.K_LEFT: 'left', pygame.K_RIGHT: 'right', pygame.K_UP: 'up', pygame.K_DOWN: 'down', pygame.K_SPACE: 'space'}
         if k in names:
             self.KD[names[k]] = True
-        if k == pygame.K_w:
+        if self.st == 'win' and k in (pygame.K_w, pygame.K_s, pygame.K_p):
+            pass  # the ship is no longer under your control
+        elif k == pygame.K_w:
             self.th = min(10, self.th+1)
         elif k == pygame.K_s:
             self.th = max(0, self.th-1)
@@ -3282,7 +3360,7 @@ class Game:
         elif k == pygame.K_SPACE:
             if self.st == 'title':
                 self.new_game()
-            elif self.st in ('over', 'win'):
+            elif self.st == 'over' or (self.st == 'win' and self.win_ready()):
                 self.audio.stop_music()
                 self.st = 'title'
 

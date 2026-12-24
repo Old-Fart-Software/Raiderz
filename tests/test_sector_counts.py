@@ -18,9 +18,7 @@ class SectorCountTests(unittest.TestCase):
         pygame.font.init()
         cls.screen = pygame.display.set_mode((r.LW, r.LH))
 
-    @classmethod
-    def tearDownClass(cls):
-        pygame.quit()
+    # No pygame.quit() here: the game caches fonts and surfaces at module level, and the next test class reuses them.
 
     def setUp(self):
         self.reset_game()
