@@ -2,8 +2,11 @@
 """Make the victory music, sounds/win-music.wav, from a MIDI file of Charpentier's Te Deum prelude.
 
 The piano arrangement in the MIDI file is played twice as fast, as industrial rock:
-  lead     the tune (the highest note of each chord): a distorted electric guitar (a plucked-string model) doubled by a
-           'supersaw' synth of five detuned sawtooth waves
+  lead     the tune (the highest note of each chord): a brass section, three trumpets on the tune (an octave below the
+           MIDI file's) and two trombones an octave below them, doubled an octave higher by sawtooth waves (detuned in
+           threes and twos, swelling like the brass); in the brass, each player is slightly out of tune and time with
+           the others, every note swells in with a small scoop up to pitch, gets brighter the louder it is played, and
+           long notes get vibrato
   rhythm   palm-muted power chords (root, fifth and octave) chugging in eighth notes on the bass note of the moment, on a
            second distorted guitar; the inner chord notes ring as gritty pulse-wave stabs
   bass     a picked electric bass driving eighth notes on the same root
@@ -160,23 +163,46 @@ def put(bus, t, a):
     bus[i:i+len(a)] += a
 
 
+def brass(f, k, held, v, dark=1.0, cents=0.0):
+    """One brass player's note, k samples long, held for held samples: additive harmonics whose upper partials grow
+    with loudness (the brassy 'blat' of a hard attack), a scoop up to pitch, and vibrato on long notes."""
+    f = f*2**(cents/1200)
+    t = np.arange(k)/SR
+    # loudness: a quick swell with a little overshoot, settling to the held level, then the release
+    env = np.minimum(1, t/.035)*(.82+.25*np.exp(-np.maximum(t-.035, 0)/.08))
+    env[held:] *= np.exp(-np.arange(k-held)/(.07*SR))
+    vib = 1+.005*np.sin(2*np.pi*5.2*t)*np.clip((t-.28)/.2, 0, 1)
+    ph = np.cumsum(f*(1-.018*np.exp(-t/.035))*vib)/SR  # the scoop: up to pitch in the first few hundredths of a second
+    b = np.clip((.52+.4*v)*env*dark, 0, .93)  # brightness
+    y = np.zeros(k)
+    for n in range(1, 1+min(18, int(SR*.45/f))):
+        y += n**-.5*b**(n-1)*np.sin(2*np.pi*n*ph)
+    y += highpass(rng.uniform(-1, 1, k), 2500)*np.exp(-t/.02)*.06  # breath at the start
+    return y*env*(.55+.45*v)
+
+
 def render(path):
     notes, beats = read_midi(path)
     lead, bass, stabs = roles(notes)
     end = max(s+d for s, d, _, _ in notes)
     n = int((end+2.5)*SR)
-    G, L, R, S, B, D, H = (np.zeros(n) for _ in range(7))  # lead guitar, lead synth, rhythm, stabs, bass, drums, cymbals
+    T, Tb, Sw, R, S, B, D, H = (np.zeros(n) for _ in range(8))  # trumpets, trombones, saws, rhythm, stabs, bass, drums, cymbals
     for s, d, m, v in lead:
-        k = int((d+.25)*SR)
-        f = hz(m)
-        env = adsr(k, .003, .4, .8, int(d*SR))*(.6+.4*v)
-        g = string(f, k, .8)
-        if d > .3:  # long notes get a guitarist's vibrato
-            t = np.arange(k)/SR
-            g = np.interp(np.arange(k)+np.clip(t-.15, 0, None)*SR*.004*np.sin(2*np.pi*5.5*t), np.arange(k), g)
-        put(G, s, g*env)
-        y = sum(saw(f*2**(c/1200), k, rng.random()) for c in (-14, -6, 0, 6, 14))/5
-        put(L, s, y*adsr(k, .004, .15, .72, int(d*SR))*(.55+.45*v))
+        held = int(max(d-.02, .05)*SR)
+        k = held+int(.25*SR)
+        for c, dl in ((-7, 0), (0, .008), (8, .014)):  # three trumpets, an octave below the tune as written
+            put(T, s+dl, brass(hz(m-12), k, held, v, 1.0, c))
+        for c, dl in ((-5, .004), (6, .011)):  # two trombones, an octave below them and a little darker
+            put(Tb, s+dl, brass(hz(m-24), k, held, v, .85, c))
+        # the same parts an octave higher (the tune as written, and an octave below it), as sawtooth waves: three
+        # slightly detuned on the tune and two on the lower line, swelling in and out like the brass
+        env = np.minimum(1, np.arange(k)/(.02*SR))*(.85+.15*np.exp(-np.arange(k)/(.1*SR)))
+        env[held:] *= np.exp(-np.arange(k-held)/(.07*SR))
+        env *= .55+.45*v
+        for c in (-6, 0, 6):
+            put(Sw, s, saw(hz(m)*2**(c/1200), k, rng.random())*env)
+        for c in (-4, 4):
+            put(Sw, s, .8*saw(hz(m-12)*2**(c/1200), k, rng.random())*env)
     for s, d, m, v in stabs:
         k = int((d+.25)*SR)
         f = hz(m)
@@ -243,15 +269,16 @@ def render(path):
     kick(D, last_on, 1.1)
     snare(D, last_on, .8)
     # the buses: shaped, driven and mixed
-    G = np.tanh(4.0*lowpass(G, 6000))  # a distorted amp...
-    G = lowpass(G, 4200, .8)           # ...through a speaker cabinet
+    Br = T/3+.8*Tb/2
+    Br = lowpass(np.tanh(1.6*Br/np.abs(Br).max()), 7500, .8)  # the section, pushed a little, as a big band is miked
+    Sw = lowpass(np.tanh(1.4*Sw/np.abs(Sw).max()), 6000, .8)
+    Br = .62*Br+.38*Sw
     R = lowpass(np.tanh(5.0*lowpass(R, 5000)), 3600, .8)
-    L = np.tanh(2.0*lowpass(L, 5200))
     S = np.tanh(1.6*lowpass(S, 3000))
     B = np.tanh(1.8*lowpass(B, 1200, .7))
     D = np.tanh(1.5*D)
     H = highpass(H, 5000)
-    mix = .55*G+.18*L+.3*R+.16*S+.28*B+.38*D+.35*H
+    mix = .7*Br+.3*R+.16*S+.28*B+.38*D+.35*H
     room = np.zeros(n)  # a short room: three feedback echoes
     for ms, g in ((29, .3), (37, .26), (43, .22)):
         k = int(ms/1000*SR)

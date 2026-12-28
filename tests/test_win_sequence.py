@@ -101,5 +101,102 @@ class WinSequenceTests(unittest.TestCase):
         self.assertAlmostEqual(r.vlen(r.sub(g.cam.p, p0)), 300, delta=10)
 
 
+    def test_losing_plays_the_loss_music(self):
+        """Losing the ship, or the last starbase, starts the loss music."""
+        g = self.g
+        played = []
+        g.audio.play_music = played.append
+        g.dmg = 100
+        g.update(1/60)
+        self.assertEqual((g.st, g.overMsg, played), ('over', 'SHIP DESTROYED', ['loss']))
+        g.new_game()
+        played.clear()
+        g.SB = [[None]*8 for _ in range(8)]
+        g.FL[g.ps[1]][g.ps[0]] = [0]
+        g.EN = []
+        g.update(1/60)
+        self.assertEqual((g.st, g.overMsg, played), ('over', 'ALL STARBASES DESTROYED', ['loss']))
+
+
+    def _lose_ship(self):
+        g = self.g
+        g.kills, g.th = 7, 5
+        g.dmg = 100
+        g.update(1/60)
+        self.assertEqual((g.st, g.lossK), ('over', 'ship'))
+
+    def test_ship_destroyed_sequence(self):
+        """The wreck tumbles out of your control, the voice speaks, the summary appears a line at a time with far-off
+        explosions, and you can continue only once it is all up."""
+        g = self.g
+        spoken = []
+        g.audio.voice = lambda k, text, low=False: spoken.append(k)
+        self._lose_ship()
+        g.audio.played.clear()
+        f0 = g.cam.f
+        g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))
+        self.assertEqual(g.th, 5)
+        steps = []
+        self.run_for(.5)
+        for _ in range(9):  # at 0.5 s, 1.5 s ... 8.5 s
+            steps.append(g.lossStep)
+            self.run_for(1)
+        self.assertEqual(steps, [0, 0, 1, 1, 2, 2, 3, 3, 4])
+        self.assertEqual(spoken, ['vhull'])
+        self.assertEqual(g.audio.played.count(('boom', .45)), 4)
+        self.assertNotEqual(g.cam.f, f0)  # tumbling
+        g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        self.assertEqual(g.st, 'title')
+
+    def test_enemies_keep_flying_round_the_wreck(self):
+        """Enemies left in the sector keep flying round the drifting wreck, but no longer fire."""
+        g = self.g
+        g.EN = []
+        g.spawn([0, 1, 2])
+        g.EM = []
+        self._lose_ship()
+        p0 = [e.p for e in g.EN]
+        self.run_for(4)
+        self.assertEqual(len(g.EN), 3)
+        self.assertTrue(all(r.vlen(r.sub(e.p, q)) > 500 for e, q in zip(g.EN, p0)))
+        self.assertEqual(g.EM, [])
+
+    def test_no_early_continue_after_a_loss(self):
+        g = self.g
+        self._lose_ship()
+        self.run_for(5)
+        g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        g.mx, g.my = 200, 200
+        g.mouse_down()
+        self.assertEqual(g.st, 'over')
+
+    def test_last_starbase_sequence(self):
+        """The last starbase lost: no ordinary starbase alarm, the lost starbases light up on the map one by one, the
+        ship powers down to a stop, and the two voices speak in turn."""
+        g = self.g
+        spoken = []
+        g.audio.voice = lambda k, text, low=False: spoken.append((k, round(r.now()-g.lossAt, 1)))
+        g.SB = [[None]*8 for _ in range(8)]
+        g.SB[2][2] = True
+        g.SBlost = [(5, 5), (1, 6)]
+        g.FL = [[None]*8 for _ in range(8)]
+        for x, y in ((1, 1), (3, 1), (2, 3)):  # three fleets round the last starbase, and the player not next to it
+            g.FL[y][x] = [0]
+        g.ps = [7, 7]
+        g.check_bases(True)
+        g.FL[7][7] = [0]  # and the player's sector just cleared
+        g.EN = []
+        g.th = 6
+        g.audio.played.clear()
+        g.update(1/60)
+        self.assertEqual((g.st, g.lossK, g.SBlost[-1]), ('over', 'bases', (2, 2)))
+        self.assertNotIn(('sbbeep', 1), g.audio.played)
+        self.run_for(9.5)
+        self.assertEqual(g.lossMap, 3)
+        self.assertEqual(g.audio.played.count(('dun', 1)), 3)
+        self.assertEqual(g.pwr, 0)
+        self.assertEqual(spoken, [('vlast', .7), ('vfallen', 4.0)])
+
+
 if __name__ == '__main__':
     unittest.main()
