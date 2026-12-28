@@ -3,8 +3,10 @@
 
 It takes the opening section, from the first rising arpeggio to the held G-sharp, and plays it once as rock, cut to its
 first 21 seconds (ending as the held G-sharp fades):
-  lead     the right hand's racing arpeggios and repeated notes: a distorted electric guitar (a plucked-string model),
-           with a quiet 'supersaw' synth under it
+  lead     the right hand's racing arpeggios and repeated notes: an overdriven electric lead guitar, played one note at a
+           time as a guitarist picks them (each note stops the last; of notes struck together, the top one), double-tracked
+           (two takes a few cents and milliseconds apart), each note a bright plucked string with a little vibrato as it
+           holds, through hard overdrive and a guitar-cabinet tone (no low end, a mid-range bump, rolled off above 6 kHz)
   bass     the left hand's low notes: a picked electric bass
   rhythm   palm-muted power chords on each beat, on the bass note of the moment
   accents  the piano's loud chords hit as ringing power chords with a crash, bass drum and snare
@@ -95,13 +97,57 @@ def strict(notes):
     return out
 
 
+def lead_line(notes):
+    """The right hand as a guitarist would pick it: (start, length, pitch, velocity), one note at a time."""
+    rh = sorted((s, d, p, v) for s, d, p, v in notes if p >= 47)
+    line = []
+    for s, d, p, v in rh:
+        if line and abs(line[-1][0]-s) < .01:  # struck together: keep the top note
+            if p > line[-1][2]:
+                line[-1] = (s, d, p, v)
+            continue
+        line.append((s, d, p, v))
+    out = []
+    for i, (s, d, p, v) in enumerate(line):
+        nxt = line[i+1][0] if i+1 < len(line) else s+d
+        while p > 88:  # above a guitar's top fret, an octave down
+            p -= 12
+        out.append((s, max(.04, min(d, nxt-s)+.012), p, v))
+    return out
+
+
+def guitar_note(f, k, held, cents=0.0):
+    """One picked lead-guitar note, k samples long, held for held samples before it is let go."""
+    f = f*2**(cents/1200)
+    t = np.arange(k)/SR
+    y = w.string(f, k, .92)
+    # the string kept ringing as an overdriven guitar sustains: a fainter, steadier tone at the same pitch, with vibrato
+    # coming in after a fifth of a second
+    vib = 1+.004*np.sin(2*np.pi*5.5*t)*np.clip((t-.2)/.15, 0, 1)
+    ph = np.cumsum(f*vib/SR)
+    body = (np.sin(2*np.pi*ph)+.5*np.sin(4*np.pi*ph)+.25*np.sin(6*np.pi*ph))*.35*(1-np.exp(-t/.03))
+    env = np.ones(k)
+    env[held:] = np.exp(-np.arange(k-held)/(.03*SR))
+    return (y+body)*env
+
+
+def cabinet(x):
+    """A guitar amp's overdrive and speaker cabinet."""
+    x = w.highpass(x, 140)
+    x = np.tanh(9.0*x)
+    x = w.highpass(x, 110)
+    mid = w.lowpass(w.highpass(x, 800), 3200)  # the mid-range bump that makes a lead cut through
+    x = x+.8*mid
+    return w.lowpass(w.lowpass(x, 6000, .7), 7500, .7)
+
+
 def render(path):
     notes = strict(read_notes(path))
     beats = [b*P for b in range(HOLD)]
     length = LOOP*P
     n = int(length*SR)
     pad = int(3*SR)  # room for tails, folded back onto the start so the loop is seamless
-    G, L, R, B, D, H = (np.zeros(n+pad) for _ in range(6))
+    G, R, B, D, H = (np.zeros(n+pad) for _ in range(5))
     # loud chords: three or more notes struck together, hard
     groups = {}
     for nt in notes:
@@ -127,12 +173,13 @@ def render(path):
             f = w.hz(p if p >= 31 else p+12)
             y = (w.saw(f, k, w.rng.random())+.6*np.sin(2*np.pi*f/2*np.arange(k)/SR))*w.adsr(k, .002, .1, .6, int(min(d, .3)*SR))
             w.put(B, s, y*(.6+.4*v))
-        else:  # right hand: lead guitar, and the synth under it
-            f = w.hz(p)
-            env = w.adsr(k, .002, .25, .7, int(min(d, .6)*SR))*(.55+.45*v)
-            w.put(G, s, w.string(f, k, .75)*env)
-            y = sum(w.saw(f*2**(c/1200), k, w.rng.random()) for c in (-12, 0, 12))/3
-            w.put(L, s, y*env)
+    G2 = np.zeros_like(G)  # the lead guitar's second take
+    for s, d, p, v in lead_line(notes):
+        f, held = w.hz(p), int(d*SR)
+        k = held+int(.12*SR)
+        a = .55+.45*v
+        w.put(G, s, guitar_note(f, k, held, -6)*a)
+        w.put(G2, s+.009, guitar_note(f, k, held, 6)*a)
     for i, b in enumerate(beats):  # rhythm guitar: a palm-muted power chord on each beat
         nxt = beats[i+1] if i+1 < len(beats) else b+.35
         if any(abs(b-a) < .05 for a in accents):
@@ -170,13 +217,13 @@ def render(path):
     w.snare(D, hold, .8)
     w.crash(H, hold, 1.0)
     # the buses, as in the victory music
-    G = w.lowpass(np.tanh(3.0*w.lowpass(G, 6000)), 4200, .8)
+    G = cabinet(G)+cabinet(G2)
+    G /= np.abs(G).max()
     R = w.lowpass(np.tanh(5.0*w.lowpass(R, 5000)), 3600, .8)
-    L = np.tanh(1.6*w.lowpass(L, 4500))
     B = np.tanh(1.8*w.lowpass(B, 1200, .7))
     D = np.tanh(1.5*D)
     H = w.highpass(H, 5000)
-    mix = .5*G+.12*L+.26*R+.32*B+.38*D+.35*H
+    mix = .5*G+.26*R+.32*B+.38*D+.35*H
     keep = int(LENGTH*SR)
     loop = mix[:keep].copy()
     room = np.zeros(keep)  # a short room: three feedback echoes

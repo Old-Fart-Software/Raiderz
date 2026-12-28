@@ -9,6 +9,12 @@ Destroy every enemy fleet in the galaxy before the enemy destroys all of your st
 - **You win** when every enemy fleet is gone, including fleets that have not yet arrived on the map.
 - **You lose** when your ship reaches 100% damage, or when the enemy destroys your last starbase.
 
+Win or lose, the game ends with a short sequence while its music plays. You can't steer, fire or change speed, and the summary appears a line at a time. You can click or press Space to go back to the opening screen once the whole summary is up, about 9 seconds in.
+
+- **Victory:** the ship coasts on as the last explosions fade. Then come "Congratulations!", the starbases you saved and your score.
+- **Ship destroyed:** a white flash, and the alarms cut out. The wreck tumbles through its own debris and sparks, any enemies left still flying round it, while the cockpit readouts flicker and die one by one, and a voice says "Hull integrity lost. Ship destroyed." Then come how many enemy ships you destroyed, how many starbases still stand, and your score.
+- **Last starbase destroyed:** a voice announces "The last Starbase has been destroyed." The sector map lights up each lost starbase in red while the enemy fleets close in. Your ship powers down and drifts to a stop. Then "The Federation has fallen", how many enemy ships you destroyed, and your score.
+
 Each game starts with 2 to 4 starbases near the middle of the map and enemy fleets of 2 to 4 ships each. How many fleets depends on the skill level: 6 at levels 1 to 3, 12 at 4 to 6, 15 at 7 to 9 and 20 at level 10.
 
 ## Starting the game
@@ -18,6 +24,8 @@ Raiderz is a single web page, `Raiderz.html`, that runs in any modern browser wi
 1. Open `Raiderz.html` in your browser. The title screen shows **RAIDERZ** and the revision number.
 2. Pick a control mode with the buttons in the control panel on the right: **Joystick**, **Mouse**, **Keyboard** or **Touch**. Mouse is selected at first.
 3. Click the cockpit view, tap it, or press **Space** to launch. The opening-screen music stops as the game begins.
+
+   In the browser version, right after the page opens, the prompt says **CLICK OR TAP FOR SOUND**: browsers don't allow sound until you click, tap or press a key, so that first click, tap or Space turns the sound on and starts the opening music. The prompt then changes to **CLICK OR TAP TO LAUNCH**, and the next one starts the game.
 
 After a win or a loss, click, tap or press Space to return to the title screen, then launch again for a new game.
 

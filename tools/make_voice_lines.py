@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Record the two spoken warnings into sounds/ with the open-source eSpeak NG speech engine.
+"""Record the game's spoken lines into sounds/ with the open-source eSpeak NG speech engine.
 
-voice-fuel.wav    "Fuel status critical!" in a female voice
-voice-damage.wav  "Damage status critical!" in the same voice, lower
+voice-fuel.wav      "Fuel status critical!" in a female voice
+voice-damage.wav    "Damage status critical!" in the same voice, lower
 voice-starbase.wav  "A Starbase has been destroyed." in a male voice
+voice-hull.wav      "Hull integrity lost. Ship destroyed." in the lower female voice (your ship is destroyed)
+voice-lastbase.wav  "The last Starbase has been destroyed." in the male voice (the last starbase is lost)
+voice-fallen.wav    "The Federation has fallen." in the male voice, a little lower (straight after it)
 
 The games play these recordings, so the warnings speak on every computer, whether or not it has a speech system
 switched on. Needs NumPy and the espeakng_loader package (pip install espeakng_loader), which carries eSpeak NG itself.
-Run from the repo folder:  python3 tools/make_voice_lines.py
+Run from the repo folder:  python3 tools/make_voice_lines.py [file names, to record only those]
+(eSpeak's female voices come out slightly differently on each run, so record only the lines you are changing.)
 """
 import ctypes
 import os
@@ -20,7 +24,10 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 # file, words, voice (eSpeak's US English with its third female or third male voice), pitch (0-99)
 LINES = (('voice-fuel.wav', 'Fuel status critical!', 'en-us+f3', 62),
          ('voice-damage.wav', 'Damage status critical!', 'en-us+f3', 30),
-         ('voice-starbase.wav', 'A Starbase has been destroyed.', 'en-us+m3', 38))
+         ('voice-starbase.wav', 'A Starbase has been destroyed.', 'en-us+m3', 38),
+         ('voice-hull.wav', 'Hull integrity lost. Ship destroyed.', 'en-us+f3', 30),
+         ('voice-lastbase.wav', 'The last Starbase has been destroyed.', 'en-us+m3', 38),
+         ('voice-fallen.wav', 'The Federation has fallen.', 'en-us+m3', 30))
 RATE_WPM = 150
 
 lib = ctypes.cdll.LoadLibrary(espeakng_loader.get_library_path())
@@ -66,7 +73,11 @@ def finish(y):
 
 
 if __name__ == '__main__':
+    import sys
+    only = set(sys.argv[1:])
     for name, text, voice, pitch in LINES:
+        if only and name not in only:
+            continue
         y = finish(speak(text, voice, pitch))
         with wave.open(os.path.join(OUT, name), 'wb') as w:
             w.setnchannels(1)

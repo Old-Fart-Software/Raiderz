@@ -1205,6 +1205,7 @@ def render_sfx():
     else:
         S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
+    S['dun'] = tn('sine', 110, 70, .4, .22)  # a lost starbase lighting up on the map as the Federation falls
     n = int(.47*SR)
     g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
     note = lambda fr: (osc('sawtooth', np.full(n, fr))+osc('square', np.full(n, fr)))*g
@@ -1266,7 +1267,8 @@ class Audio:
                 self.snd['siren'] = self._mk(siren_loop())
             # the spoken warnings, recorded so they play whether or not the computer has a speech system (made by
             # tools/make_voice_lines.py)
-            for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav')):
+            for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav'), ('vhull', 'voice-hull.wav'),
+                         ('vlast', 'voice-lastbase.wav'), ('vfallen', 'voice-fallen.wav')):
                 vr = recording(f)
                 if vr is not None:
                     a, rate = vr
@@ -1293,6 +1295,10 @@ class Audio:
             if ttl is not None:
                 a, rate = ttl
                 self.music['title'] = self._mk(.7*np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
+            lss = recording('loss-music.wav')  # losing a game: Arbeau's pavane for synths, violas, bass and snares
+            if lss is not None:                 # (tools/make_loss_music.py)
+                a, rate = lss
+                self.music['loss'] = self._mk(.8*np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
                 if self.pending_music == k:
                     self.play_music(k)
         except Exception as ex:  # audio is optional; never take the game down
@@ -1726,6 +1732,7 @@ class Game:
         self.BASE, self.msgT, self.sbT, self.wpN, self.mvN = None, 0.0, 0.0, 0, 0
         self.dmgAl = self.fuelAl = False
         self.overMsg = 'SHIP DESTROYED'
+        self.kills, self.SBlost, self.lossK, self.pwr, self.wflash = 0, [], '', 1.0, 0.0
         self.sbBonus = self.sbLeft = 0
         speech_cancel()
         self.energy, self.fuel, self.dmg, self.score, self.th = 100.0, 100.0, 0.0, 0, 3
@@ -1819,11 +1826,13 @@ class Game:
                 adjP = max(abs(ps[0]-bx), abs(ps[1]-by)) == 1 and FL[ps[1]][ps[0]]
                 if n >= 2 and kill and not adjP:
                     SB[by][bx] = False
+                    self.SBlost.append((bx, by))
                     self.sbT = 5
                     self.score = max(0, self.score-1000)  # a lost starbase costs 1000 points
-                    self.audio.play('sbbeep')
-                    if recording('voice-starbase.wav') is None:
-                        say('A Starbase has been destroyed.')
+                    if any(any(r) for r in SB):  # (the last one is announced by the loss sequence instead)
+                        self.audio.play('sbbeep')
+                        if recording('voice-starbase.wav') is None:
+                            say('A Starbase has been destroyed.')
 
     def mk_base(self):
         c = self.cam
@@ -1858,6 +1867,22 @@ class Game:
         self.energy -= .9
         self.cool = .11
         self.audio.play('laser')
+
+    def e_smoke(self, e, dt):
+        """Damaged ships shed debris, embers and sparks."""
+        T = TY[e.t]
+        df = 1-e.hp/e.mhp
+        if df > 0:
+            rt = (3+12*df)*dt
+            if random.random() < rt*.6:
+                fc = tuple(int(k) for k in T.m.cols[random.randrange(len(T.m.cols))])
+                self.PT.append(Obj(k='c', p=ad(e.p, rv(T.m.s*1.2)), v=ad(rv(30+40*df), e.f, -40), l=rnd(.5, .9), L=.9,
+                                   rot=rnd(0, 6), sz=rnd(3, 6), c=fc))
+            if random.random() < rt*.6:
+                self.PT.append(Obj(k='g', p=ad(e.p, rv(T.m.s)), v=ad(rv(15), e.f, -30), l=rnd(.2, .4), L=.4,
+                                   s=rnd(8, 16)*(.6+df), c=(255, 150, 40) if random.random() < .5 else (255, 90, 30)))
+            if df > .5 and random.random() < rt*.3:
+                self.PT.append(Obj(k='s', p=ad(e.p, rv(T.m.s*.6)), v=rv(200), l=rnd(.1, .25), L=.25))
 
     def upd_enemy(self, e, dt):
         T = TY[e.t]
@@ -2036,8 +2061,7 @@ class Game:
                     self.mvN += 1
                     self.move_fleets(self.mvN > 2)
                 if not any(any(r) for r in self.SB):
-                    self.st = 'over'
-                    self.overMsg = 'ALL STARBASES DESTROYED'
+                    self.lose('ALL STARBASES DESTROYED')
                     return
                 fl = self.FL[self.ps[1]][self.ps[0]]
                 if fl:
@@ -2085,6 +2109,7 @@ class Game:
                                        sz=rnd(3, 7), c=tuple(int(k) for k in M.cols[random.randrange(len(M.cols))])))
                     if e.hp <= 0:
                         e.dead = True
+                        self.kills += 1
                         self.score += TY[e.t].pts
                         M = TY[e.t].m
                         self.boom(e.p, 1.3, [tuple(int(k) for k in M.cols[i]) for i in range(3)]+[(230, 120, 40)])
@@ -2100,19 +2125,7 @@ class Game:
             self.FL[self.ps[1]][self.ps[0]] = [e.t for e in self.EN] if self.EN else None
         for e in self.EN:
             self.upd_enemy(e, dt)
-            T = TY[e.t]
-            df = 1-e.hp/e.mhp
-            if df > 0:  # damaged ships shed debris, embers and sparks
-                rt = (3+12*df)*dt
-                if random.random() < rt*.6:
-                    fc = tuple(int(k) for k in T.m.cols[random.randrange(len(T.m.cols))])
-                    self.PT.append(Obj(k='c', p=ad(e.p, rv(T.m.s*1.2)), v=ad(rv(30+40*df), e.f, -40), l=rnd(.5, .9), L=.9,
-                                       rot=rnd(0, 6), sz=rnd(3, 6), c=fc))
-                if random.random() < rt*.6:
-                    self.PT.append(Obj(k='g', p=ad(e.p, rv(T.m.s)), v=ad(rv(15), e.f, -30), l=rnd(.2, .4), L=.4,
-                                       s=rnd(8, 16)*(.6+df), c=(255, 150, 40) if random.random() < .5 else (255, 90, 30)))
-                if df > .5 and random.random() < rt*.3:
-                    self.PT.append(Obj(k='s', p=ad(e.p, rv(T.m.s*.6)), v=rv(200), l=rnd(.1, .25), L=.25))
+            self.e_smoke(e, dt)
         for m in self.EM:
             m.p = ad(m.p, m.v, dt)
             m.l -= dt
@@ -2184,15 +2197,14 @@ class Game:
                 if c > best:
                     best, self.tgt = c, e
         if self.dmg >= 100:
-            self.st = 'over'
+            self.lose()
             self.boom(cam.p, 2)
         elif sector_cleared:
             self.FL[self.ps[1]][self.ps[0]] = None
             self.score += 250
             self.check_bases(self.mvN > 2)
             if not any(any(r) for r in self.SB):
-                self.st = 'over'
-                self.overMsg = 'ALL STARBASES DESTROYED'
+                self.lose('ALL STARBASES DESTROYED')
                 return
             if all(not c for r in self.FL for c in r) and not self.OF:
                 self.sbLeft = sum(1 for r in self.SB for b in r if b)
@@ -2228,6 +2240,152 @@ class Game:
         self.shake = max(0, self.shake-dt*1.8)
         self.cam.p = ad(self.cam.p, self.cam.f, 300*dt)
         self.step_particles(dt, False)
+
+    # The game is lost: lossK 'ship' (your ship destroyed) or 'bases' (the last starbase gone). Either way the loss music
+    # plays once, the ship is out of your hands, and every 2 s a line of the summary appears (at 2, 4, 6 and 8 s;
+    # clicking to continue works from 9 s).
+    #  ship:  a white flash and a hard shake, the alarms cut off, and the wreck tumbles and drifts through its own debris
+    #         and sparks while the cockpit readouts flicker and go dark one by one; a voice: "Hull integrity lost. Ship
+    #         destroyed."
+    #  bases: the map flashes each lost starbase red in turn while the enemy fleets close in on the last one; the ship
+    #         powers down, its engine winding down, the lights dimming and the readouts failing, and drifts to a stop;
+    #         a voice: "The last Starbase has been destroyed." ... "The Federation has fallen."
+    LOSS_CUE = (2, 4, 6, 8)
+    # the readouts of the cockpit and the panel, as (x, y, w, h, the second they fail (ship), the second they fail (bases));
+    # the two radars as (centre x, centre y, radius, 0, ...), round (their labels are painted on, not lit)
+    LOSS_Z = ((440, 786, 340, 110, .5, 4.6), (60, 812, 200, 88, .9, 5), (VW-260, 812, 200, 88, 1.3, 5.4),
+              (95, 95, 53, 0, 1.7, 5.8), (VW-95, 95, 53, 0, 2.1, 6.2), (1206, 40, 368, 368, 2.5, 99),
+              (1206, 636, 368, 124, 2.9, 6.6))
+    lossK, lossAt, lossStep, lossVo, lossMap, nSpk, pwr, wflash, kills = '', 0.0, 0, 0, 0, 0.0, 1.0, 0.0, 0
+    lossV = (0.0, 0.0, 0.0)
+    SBlost = []
+
+    def lose(self, msg=None):
+        self.st = 'over'
+        if msg:
+            self.overMsg = msg
+        self.lossK = 'bases' if msg else 'ship'
+        self.lossAt, self.lossStep, self.lossVo, self.lossMap, self.nSpk, self.pwr = now(), 0, 0, 0, 0.0, 1.0
+        self.mdown = False
+        cam = self.cam
+        if self.lossK == 'ship':
+            self.wflash, self.shake = 1.0, 1.6
+            self.lossV = mul(cam.f, max(60, self.th*100))
+            for _ in range(18):  # pieces of the ship, drifting, trailing embers
+                d = nm(ad(rv(1), cam.f, .9))
+                self.PT.append(Obj(k='c', p=ad(cam.p, d, rnd(70, 260)), v=rv(rnd(10, 50)), l=rnd(6, 10), L=10, rot=0,
+                                   sz=rnd(4, 10), c=(200, 200, 205)))
+        else:
+            self.lossV = mul(cam.f, self.th*100)
+        self.audio.play_music('loss')
+
+    def loss_ready(self):
+        return now() >= self.lossAt+9
+
+    def loss_update(self, dt):
+        cam, t = self.cam, now()-self.lossAt
+        self.sbT -= dt
+        self.bgT += dt
+        self.flash = max(0, self.flash-dt*1.6)
+        self.shake = max(0, self.shake-dt*1.8)
+        self.wflash = max(0, self.wflash-dt*1.3)
+        self.msgT -= dt
+        for l in self.LS:
+            l.p = ad(l.p, l.v, dt)
+            l.l -= dt
+        self.LS = [l for l in self.LS if l.l > 0]
+        for m in self.EM:
+            m.p = ad(m.p, m.v, dt)
+            m.l -= dt
+        self.EM = [m for m in self.EM if m.l > 0]
+        self.step_particles(dt, True)
+        if self.lossK == 'ship':
+            turn(cam, .12*dt, .07*dt, .35*dt)
+            cam.p = ad(cam.p, self.lossV, dt)
+            self.lossV = mul(self.lossV, 1-.12*dt)
+            if t < 6 and t >= self.nSpk:  # electrical sparks arcing in the wreck for the first 6 s
+                self.nSpk = t+rnd(.25, .8)
+                c = ad(cam.p, nm(ad(rv(1), cam.f, 1.2)), rnd(70, 180))
+                for _ in range(12):
+                    self.PT.append(Obj(k='s', p=c, v=rv(rnd(100, 400)), l=rnd(.2, .5), L=.5))
+                self.PT.append(Obj(k='g', p=c, v=(0, 0, 0), l=.25, L=.25, s=22, c=(150, 200, 255)))
+            for e in self.EN:  # any enemies left keep flying their runs round the drifting wreck, their guns silent
+                e.cd = 99
+                self.upd_enemy(e, dt)
+                self.e_smoke(e, dt)
+            if self.lossVo < 1 and t >= .7:
+                self.lossVo = 1
+                self.audio.voice('vhull', 'Hull integrity lost. Ship destroyed.')
+        else:
+            x = cl(1-(t-.5)/6.5, 0, 1)
+            self.pwr = x*x*(3-2*x)
+            cam.p = ad(cam.p, self.lossV, dt*self.pwr)
+            k = min(len(self.SBlost), math.floor((t-1)/.45)+1)  # a lost starbase lights up red every 0.45 s
+            while t >= 1 and self.lossMap < k:
+                self.lossMap += 1
+                self.audio.play('dun')
+            if self.lossVo < 1 and t >= .7:
+                self.lossVo = 1
+                self.audio.voice('vlast', 'The last Starbase has been destroyed.')
+            if self.lossVo < 2 and t >= 4:
+                self.lossVo = 2
+                self.audio.voice('vfallen', 'The Federation has fallen.')
+        while self.lossStep < len(self.LOSS_CUE) and t >= self.LOSS_CUE[self.lossStep]:
+            self.lossStep += 1
+            if self.lossK == 'ship':  # each line comes with a far-off explosion: what is left of the ship breaking up
+                self.audio.play('boom', .45)
+                self.boom(ad(cam.p, nm(ad(rv(1), cam.f, 1)), rnd(700, 1100)), .7)
+
+    def loss_fx(self):
+        if self.st != 'over' or not self.lossK:
+            return
+        s, t = self.screen, now()-self.lossAt
+        if self.lossK == 'bases':
+            shade(s, (0, 0, VW, LH), (0, 0, 0), (1-self.pwr)*.55)
+            self.loss_map(t)
+        for z in self.LOSS_Z:
+            t0 = z[4 if self.lossK == 'ship' else 5]
+            a = 0 if t < t0-.45 else ((.85 if random.random() < .5 else 0) if t < t0 else .88)
+            if a and z[3]:
+                shade(s, z[:4], (2, 3, 6), a)
+            elif a:  # a radar: a dark disc
+                o = pygame.Surface((2*z[2], 2*z[2]), pygame.SRCALPHA)
+                pygame.draw.circle(o, (2, 3, 6, int(255*a)), (z[2], z[2]), z[2])
+                s.blit(o, (z[0]-z[2], z[1]-z[2]))
+        if self.wflash > 0:
+            shade(s, (0, 0, VW, LH), (255, 250, 240), min(1, self.wflash*1.2))
+
+    def loss_map(self, t):
+        """The sector map as the Federation falls: the lost starbases light up red in turn, and the fleets close in on
+        the last."""
+        s = self.screen
+        s.set_clip((1206, 40, 368, 368))
+        for y in range(8):
+            for x in range(8):
+                X, Y = 1206+x*46, 40+y*46
+                s.fill((10, 13, 22), (X, Y, 45, 45))
+                pygame.draw.rect(s, (38, 48, 74), (X, Y, 46, 46), 1)
+        for i, (x, y) in enumerate(self.SBlost[:self.lossMap]):
+            X, Y = 1206+x*46, 40+y*46
+            age, pu = t-1-i*.45, .6+.4*math.sin(t*5+i)
+            col = (255, 208, 192) if age < .3 else (int(255*(.55+.45*pu)), int((40+30*pu)*(.55+.45*pu)), int(40*(.55+.45*pu)))
+            pygame.draw.circle(s, col, (X+22, Y+22), 14 if age < .3 else 11)
+            pygame.draw.line(s, (48, 0, 0), (X+15, Y+15), (X+29, Y+29), 3)
+            pygame.draw.line(s, (48, 0, 0), (X+29, Y+15), (X+15, Y+29), 3)
+        tg = self.SBlost[-1] if self.SBlost else tuple(self.ps)
+        e0 = cl((t-1.5)/6, 0, 1)
+        e = e0*e0*(3-2*e0)
+        fl = [(x, y, len(self.FL[y][x])) for y in range(8) for x in range(8) if self.FL[y][x]]
+        fl += [(o.x, o.y, len(o.s)) for o in self.OF]
+        for i, (x, y, n) in enumerate(fl):
+            a, r = i*2.4, .55+.25*(i % 3)
+            fx, fy = x+(tg[0]+math.cos(a)*r-x)*e, y+(tg[1]+math.sin(a)*r-y)*e
+            X, Y = 1206+fx*46, 40+fy*46
+            pygame.draw.polygon(s, (255, 74, 74), [(X+22, Y+8), (X+36, Y+22), (X+22, Y+36), (X+8, Y+22)])
+            tx(s, n, X+22, Y+28, '#000', 16, 'center')
+        X, Y = 1206+self.ps[0]*46, 40+self.ps[1]*46
+        pygame.draw.rect(s, (93, 255, 122), (X+6, Y+6, 33, 33), 3)
+        s.set_clip(None)
 
     def win_ready(self):
         return now() >= self.winAt+9
@@ -2472,6 +2630,8 @@ class Game:
         if self.PIX:
             self.sky_pic(v)
         vel = 14000*max(.1, self.rsh) if st == 'warp' else self.th*100*(1 if self.fuel > 0 else 0)
+        if st == 'over':  # no streaks in the wreck; slowing streaks as the ship powers down
+            vel *= self.pwr if self.lossK == 'bases' else 0
         P = np.array(cam.p)
         d = np.mod(self.stars-P, SSZ)-SSZ/2
         cf, crr, cu = np.array(cam.f), np.array(cam.r), np.array(cam.u)
@@ -2911,8 +3071,24 @@ class Game:
         elif st == 'warp':
             T('HYPERSPACE', CY+300, 30, '#7fe8ff')
         elif st == 'over':
-            shade(s, (0, 0, VW, LH), (60, 0, 0), .6)
-            T(self.overMsg, 420, 44, '#ff4a4a'); T('SCORE '+str(self.score), 480, 28); T('CLICK TO CONTINUE', 560, 24, '#9ab')
+            bases = self.lossK == 'bases'
+            shade(s, (0, 0, VW, LH), (20, 0, 10) if bases else (60, 0, 0), .2 if bases else .25)
+            n, k = self.lossStep, self.kills
+            killed = 'You destroyed '+str(k)+(' enemy ship' if k == 1 else ' enemy ships')
+            left = sum(1 for r in self.SB for b in r if b)
+            if n >= 1:
+                T(self.overMsg, 150, 54 if bases else 64, '#ff4a4a')
+            if n >= 2:
+                T('The Federation has fallen' if bases else killed, 235, 34 if bases else 30)
+            if n >= 3:
+                if bases:
+                    T(killed, 290, 30)
+                else:
+                    T(str(left)+(' starbase still stands' if left == 1 else ' starbases still stand'), 290, 30, '#ffd34a')
+            if n >= 4:
+                T('SCORE '+str(self.score), 380, 56)
+            if self.loss_ready():
+                T('CLICK TO CONTINUE', 580, 24, '#9ab')
         elif st == 'win':
             shade(s, (0, 0, VW, LH), (0, 40, 10), .3)
             n = self.winStep
@@ -2941,6 +3117,7 @@ class Game:
             s.blit(self.view, (0, 0))
         self.cockpit()
         self.panel()
+        self.loss_fx()
         self.overlay()
 
     # ------------------------------------------------ How To Play screen
@@ -3192,7 +3369,9 @@ class Game:
     # ------------------------------------------------ frame + events
     def frame(self, dt):
         active = not self.paused and self.st in ('play', 'warp')
-        self.audio.ambient(active, 1 if self.st == 'warp' else (self.th if self.fuel > 0 else 0))
+        down = self.st == 'over' and self.lossK == 'bases'  # the engine winding down as the power fails
+        lv = round(self.th*self.pwr) if self.fuel > 0 else 0
+        self.audio.ambient(active or (down and lv > 0), 1 if self.st == 'warp' else (lv if down else (self.th if self.fuel > 0 else 0)))
         self.audio.siren(self.dmg > 50 and active)
         self.audio.title(self.st == 'title')
         self.audio.whoosh(active, *self.enemy_whoosh())
@@ -3207,7 +3386,7 @@ class Game:
         elif self.st == 'title':
             self.title_update(dt)
         elif self.st == 'over':
-            self.step_particles(dt, False)
+            self.loss_update(dt)
         self.last_st = self.st
         self.render()
 
@@ -3221,6 +3400,7 @@ class Game:
         self.EN, self.LS, self.EM, self.PT, self.BASE = [], [], [], [], None
         self.dmgAl = self.fuelAl = False
         self.msgT = self.sbT = self.rsh = self.flash = self.shake = 0
+        self.lossK, self.pwr, self.wflash = '', 1.0, 0.0
         self.st = 'title'
 
     def set_paused(self, p):
@@ -3230,7 +3410,7 @@ class Game:
         mx, my = self.mx, self.my
         if 416 <= my <= 448:
             if 1206 <= mx <= 1326:
-                if self.st != 'win':
+                if self.st not in ('win', 'over'):
                     self.set_paused(not self.paused)
             elif 1332 <= mx <= 1456:
                 self.ht_show()
@@ -3281,11 +3461,11 @@ class Game:
             else:
                 self.new_game()
             return
-        if self.st == 'over' or (self.st == 'win' and self.win_ready()):
+        if (self.st == 'over' and self.loss_ready()) or (self.st == 'win' and self.win_ready()):
             self.audio.stop_music()
             self.st = 'title'
             return
-        if self.st == 'win' and mx < VW:
+        if self.st in ('win', 'over') and mx < VW:
             return
         if mx >= VW:
             self.panel_click()
@@ -3306,11 +3486,11 @@ class Game:
             else:
                 self.new_game()
             return
-        if self.st == 'over' or (self.st == 'win' and self.win_ready()):
+        if (self.st == 'over' and self.loss_ready()) or (self.st == 'win' and self.win_ready()):
             self.audio.stop_music()
             self.st = 'title'
             return
-        if self.st == 'win' and x < VW:
+        if self.st in ('win', 'over') and x < VW:
             return
         if x >= VW:
             self.panel_click()
@@ -3349,7 +3529,7 @@ class Game:
         names = {pygame.K_LEFT: 'left', pygame.K_RIGHT: 'right', pygame.K_UP: 'up', pygame.K_DOWN: 'down', pygame.K_SPACE: 'space'}
         if k in names:
             self.KD[names[k]] = True
-        if self.st == 'win' and k in (pygame.K_w, pygame.K_s, pygame.K_p):
+        if self.st in ('win', 'over') and k in (pygame.K_w, pygame.K_s, pygame.K_p):
             pass  # the ship is no longer under your control
         elif k == pygame.K_w:
             self.th = min(10, self.th+1)
@@ -3360,7 +3540,7 @@ class Game:
         elif k == pygame.K_SPACE:
             if self.st == 'title':
                 self.new_game()
-            elif self.st == 'over' or (self.st == 'win' and self.win_ready()):
+            elif (self.st == 'over' and self.loss_ready()) or (self.st == 'win' and self.win_ready()):
                 self.audio.stop_music()
                 self.st = 'title'
 
