@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="viewport" content="width=device-width">
+<title>Installing Raiderz on Debian-based Linux</title>
+<style>
+body{max-width:46rem;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui,sans-serif;color:#1f1e1d;background:#fff;overflow-wrap:break-word}
+p,h1,h2,h3,h4,h5,h6,li,td,th,figcaption{unicode-bidi:plaintext}
+h1,h2,h3,h4,h5,h6{line-height:1.3}
+img{max-width:100%;height:auto}
+.crop{display:inline-block;position:relative;overflow:hidden;max-width:100%}
+.crop img{position:absolute;max-width:none}
+figure{margin:1.5rem 0}
+figcaption{color:#5e5d59;font-size:.875rem}
+[data-align=center]{display:block;margin-inline:auto;text-align:center}
+[data-align=right]{display:block;margin-left:auto;text-align:right}
+table{border-collapse:collapse;margin:1rem 0}
+th,td{border:1px solid #d1cfc5;padding:.4rem .6rem;vertical-align:top}
+th{background:#f5f4ed;text-align:start}
+table[data-door-borders] :is(th,td){border-width:0}
+table[data-door-borders=horizontal] :is(th,td){border-block-width:1px}
+pre,code{font-family:ui-monospace,monospace;font-size:.875em;background:#f5f4ed}
+pre{padding:1rem;white-space:pre-wrap}
+pre code{font-size:inherit}
+blockquote{margin-inline:0;padding-inline-start:1rem;border-inline-start:3px solid #d1cfc5}
+blockquote[data-callout]{position:relative;padding:10px 16px 10px 44px;border:0;border-radius:12px;background:14px 13px/20px no-repeat;color:#1f1e1d;color-scheme:light;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+blockquote[data-callout=info]{background-color:#e5effb;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231757ac' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7.376'/%3E%3Ccircle cx='10' cy='6.5' r='.375' fill='%231757ac'/%3E%3Cpath d='M10 9.63V13.38'/%3E%3C/svg%3E")}
+blockquote[data-callout=success]{background-color:#def2e0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23006c10' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7.375'/%3E%3Cpath d='M6.75 10.375L9.25 13.125L13.25 7.375'/%3E%3C/svg%3E")}
+blockquote[data-callout=warning]{background-color:#fef6e3;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23794c02' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15.958 11.5L12.727 6.24C11.824 4.77 11.373 4.04 10.794 3.79C10.287 3.57 9.713 3.57 9.206 3.79C8.627 4.04 8.176 4.77 7.273 6.24L4.042 11.5C3.063 13.09 2.574 13.89 2.63 14.55C2.679 15.12 2.972 15.64 3.434 15.98C3.964 16.38 4.899 16.38 6.769 16.38L13.231 16.38C15.101 16.38 16.036 16.38 16.566 15.98C17.028 15.64 17.321 15.12 17.37 14.55C17.426 13.89 16.937 13.09 15.958 11.5ZM10 7.62V10.38'/%3E%3Ccircle cx='10' cy='13' r='.375' fill='%23794c02'/%3E%3C/svg%3E")}
+.callout-lead{position:absolute;left:14px;opacity:0}
+blockquote[data-callout]>:first-child{margin-top:0}
+blockquote[data-callout]>:last-child{margin-bottom:0}
+li>p{margin:.25rem 0}
+li[data-checked]{list-style:none}
+li[data-checked]>:is(p,h1,h2,h3,h4,h5,h6):first-child{display:inline}
+mark{background:#fde5b4}
+mark[data-color=green]{background:#c7eac5}
+mark[data-color=blue]{background:#cfe2f9}
+mark[data-color=pink]{background:#f7d3e0}
+mark[data-color=purple]{background:#e0dcf8}
+mark[data-color=grey]{background:#e1e1de}
+mark[data-color=red]{background:#f9bebe}
+mark[data-color=orange]{background:#f7d9ca}
+mark[data-color=teal]{background:#bfeee5}
+[data-bg-deep]{color-scheme:dark;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+[data-bg-deep] a[href]{color:light-dark(#00e,#9dc8f7)}
+[data-bg-deep] code{background:#fff3;background:light-dark(#f5f4ed,#fff3)}
+a mark[data-bg-deep]{text-decoration:underline}
+[data-bg-deep] figcaption{color:inherit}
+[data-bg-deep] :is(pre,:is(mark,th,[data-bg]):not([data-bg-deep])){color-scheme:light;color:#1f1e1d}
+[data-text-color=red]{color:#a42528;color:light-dark(#a42528,#f17778)}
+[data-text-color=yellow]{color:#895902;color:light-dark(#895902,#e49c06)}
+[data-text-color=green]{color:#006c10;color:light-dark(#006c10,#53c556)}
+[data-text-color=teal]{color:#006674;color:light-dark(#006674,#00c2c9)}
+[data-text-color=purple]{color:#5437b8;color:light-dark(#5437b8,#a89af0)}
+[data-text-color=grey]{color:#5e5e5e;color:light-dark(#5e5e5e,#a4a4a4)}
+[data-text-color=orange]{color:#90370f;color:light-dark(#90370f,#f18a59)}
+[data-text-color=pink]{color:#902552;color:light-dark(#902552,#ee7fac)}
+@supports not (color:light-dark(#000,#fff)){[data-bg-deep] [data-text-color]{color:inherit}}
+[data-door-font=sans]{font-family:system-ui}
+[data-door-font=serif]{font-family:Georgia}
+[data-door-font=mono]{font-family:ui-monospace}
+[data-door-font=arial]{font-family:Arial}
+[data-door-font=courier]{font-family:Courier New}
+[data-door-font=georgia]{font-family:Georgia}
+[data-door-font=helvetica]{font-family:Helvetica}
+[data-door-font=times]{font-family:Times New Roman}
+[data-door-font=verdana]{font-family:Verdana}
+</style>
+</head>
+<body>
+<h1 id="installing-raiderz-on-debian-based-linux">Installing Raiderz on Debian-based Linux</h1>
+<p>Dec 23, 2026 · @David Irish</p>
+<p>These steps install the desktop version of Raiderz (<code>raiderz.py</code>) in about 10 minutes, using a few commands you copy and paste. You don’t need to know Linux; each step says exactly what to type and what you should see.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul><li><p><strong>A Debian-based Linux computer:</strong> Linux Mint, Ubuntu, Debian, Pop!_OS, Zorin OS, elementary OS and similar systems all work the same way.</p></li><li><p><strong>An internet connection</strong>, to download the game and two helper packages.</p></li><li><p><strong>Your computer’s password.</strong> Installing software asks for it once.</p></li><li><p><strong>About 100 MB of free disk space.</strong></p></li></ul>
+<p>You don’t need a GitHub account. If you’d rather not install anything at all, open <code>Raiderz.html</code> in a web browser instead: it’s the same game in a single file.</p>
+<h2 id="step-1-open-a-terminal">Step 1: Open a terminal</h2>
+<p>A terminal is a window where you type commands. Every step below happens in it.</p>
+<ul><li><p><strong>Linux Mint, Ubuntu and most others:</strong> press <strong>Ctrl + Alt + T</strong> together.</p></li><li><p><strong>If that does nothing:</strong> open the applications menu (the button at the bottom left, or the Activities corner at the top left), type <code>terminal</code>, and click <strong>Terminal</strong>.</p></li></ul>
+<p>A window opens with a line ending in <code>$</code>. That’s the prompt, where you type.</p>
+<p>Tips for using the terminal:</p>
+<ul><li><p><strong>To paste a command</strong>, press <strong>Ctrl + Shift + V</strong>, or right-click and choose <strong>Paste</strong>. Plain Ctrl + V doesn’t work in most terminals.</p></li><li><p><strong>Press Enter</strong> after each command to run it, then wait for the <code>$</code> prompt to come back before the next one.</p></li><li><p><strong>When it asks for your password</strong>, type it and press Enter. Nothing appears as you type, not even dots. That’s normal.</p></li></ul>
+<h2 id="step-2-install-the-helper-packages">Step 2: Install the helper packages</h2>
+<p>Raiderz needs Python (already on your computer), two add-ons for it called Pygame and NumPy, and Git, which downloads the game. Paste this command and press Enter:</p>
+<pre><code class="language-sh">sudo apt update &amp;&amp; sudo apt install -y git python3-pygame python3-numpy</code></pre>
+<p><code>sudo</code> means “do this as the administrator”, so it asks for your password. Lines of text scroll past for a minute or so. It’s finished when the <code>$</code> prompt comes back.</p>
+<p>If you see <code>Unable to locate package python3-pygame</code> on Ubuntu, turn on Ubuntu’s community software and try again:</p>
+<pre><code class="language-sh">sudo add-apt-repository -y universe</code></pre>
+<h2 id="step-3-download-the-game">Step 3: Download the game</h2>
+<p>This puts a folder called <code>Raiderz</code> in your home folder (the folder with your name, which holds Documents, Downloads and so on). Paste these two commands, pressing Enter after each:</p>
+<pre><code class="language-sh">cd ~
+git clone https://github.com/Old-Fart-Software/Raiderz.git</code></pre>
+<p><code>cd ~</code> means “go to my home folder”. The download takes under a minute and ends with a line like <code>Resolving deltas: 100%</code>.</p>
+<p><strong>Without Git:</strong> go to <a href="https://github.com/Old-Fart-Software/Raiderz">github.com/Old-Fart-Software/Raiderz</a> in a web browser, click the green <strong>Code</strong> button, then <strong>Download ZIP</strong>. Open your Downloads folder, right-click the ZIP file, choose <strong>Extract Here</strong>, and move the new folder into your home folder. That folder is called <code>Raiderz-main</code>, so type <code>Raiderz-main</code> wherever these steps say <code>Raiderz</code>.</p>
+<h2 id="step-4-check-that-python-can-find-pygame-and-numpy">Step 4: Check that Python can find Pygame and NumPy</h2>
+<p>Paste this command:</p>
+<pre><code class="language-sh">python3 -c &quot;import pygame, numpy; print(&#39;Ready to play&#39;)&quot;</code></pre>
+<p>You should see a short Pygame greeting and then <strong>Ready to play</strong>. If you see <code>No module named pygame</code> or <code>No module named numpy</code> instead, Step 2 didn’t finish: run its command again and read the last few lines it prints for an error.</p>
+<h2 id="step-5-start-the-game">Step 5: Start the game</h2>
+<p>Paste these two commands:</p>
+<pre><code class="language-sh">cd ~/Raiderz
+python3 raiderz.py</code></pre>
+<p>The game fills the screen, and after a second or two its sounds are ready and the opening music plays.</p>
+<ul><li><p><strong>To play in a window instead:</strong> start it with <code>python3 raiderz.py --windowed</code>. While playing, <strong>F11</strong> switches between full screen and a window, and <strong>Esc</strong> leaves full screen.</p></li><li><p><strong>To quit:</strong> click <strong>EXIT GAME</strong> on the opening screen. During a game that button says <strong>ABORT</strong>; press it first to get back to the opening screen.</p></li><li><p><strong>How to play:</strong> click <strong>HOW TO PLAY</strong> on the opening screen.</p></li></ul>
+<h2 id="step-6-add-raiderz-to-your-menu-and-desktop-optional">Step 6: Add Raiderz to your menu and desktop (optional)</h2>
+<p>This lets you start the game by clicking an icon instead of typing commands. Paste:</p>
+<pre><code class="language-sh">sh ~/Raiderz/linux/install-launcher.sh</code></pre>
+<p>It prints <code>Raiderz launcher installed</code> and adds Raiderz to the applications menu under <strong>Games</strong>, plus an icon on your desktop.</p>
+<ul><li><p><strong>If the desktop icon shows a warning or won’t open:</strong> right-click it and choose <strong>Allow Launching</strong> (Ubuntu) or <strong>Trust and Launch</strong> (Mint). You only need to do this once.</p></li><li><p><strong>If you move the Raiderz folder later,</strong> run the same command again from the new place, for example <code>sh ~/Games/Raiderz/linux/install-launcher.sh</code>.</p></li></ul>
+<h2 id="playing-again-updating-and-removing-the-game">Playing again, updating and removing the game</h2>
+<ul><li><p><strong>To play again:</strong> click the Raiderz icon (Step 6), or open a terminal and run <code>cd ~/Raiderz</code> and then <code>python3 raiderz.py</code>.</p></li><li><p><strong>To get the newest version:</strong> open a terminal and run <code>cd ~/Raiderz &amp;&amp; git pull</code>. If you downloaded the ZIP instead, download it again and replace the old folder.</p></li><li><p><strong>To remove Raiderz:</strong> paste this. It deletes the game folder, the menu entry and the desktop icon. The helper packages from Step 2 stay, since other programs may use them.</p></li></ul>
+<pre><code class="language-sh">rm -rf ~/Raiderz ~/.local/share/applications/raiderz.desktop ~/.local/share/icons/hicolor/256x256/apps/raiderz.png &quot;$(xdg-user-dir DESKTOP)/raiderz.desktop&quot;</code></pre>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td><code>git: command not found</code></td><td>Run Step 2 again, or download the ZIP as described in Step 3.</td></tr><tr><td><code>Unable to locate package</code></td><td>Run <code>sudo apt update</code>, then Step 2 again. On Ubuntu, also run the <code>universe</code> command shown in Step 2.</td></tr><tr><td><code>No module named pygame</code> or <code>numpy</code></td><td>Step 2 didn’t finish. Run it again and check its last lines for an error.</td></tr><tr><td><code>No such file or directory</code></td><td>You’re in the wrong folder. Run <code>cd ~/Raiderz</code> first. For a ZIP download, use <code>cd ~/Raiderz-main</code>.</td></tr><tr><td><code>Permission denied</code> when running the launcher script</td><td>Start the command with <code>sh</code>, exactly as shown in Step 6.</td></tr><tr><td><code>destination path &#39;Raiderz&#39; already exists</code></td><td>The game is already downloaded. Skip to Step 4, or run <code>cd ~/Raiderz &amp;&amp; git pull</code> to update it.</td></tr><tr><td>The game runs but makes no sound</td><td>Check that your speakers or headphones are on and the volume is up, and that the right output device is chosen in your system’s sound settings. The game keeps running without sound if it can’t open one.</td></tr><tr><td>The game is stuck full screen</td><td>Press <strong>Esc</strong> or <strong>F11</strong>, or start it with <code>python3 raiderz.py --windowed</code>.</td></tr></tbody></table>
+<p>If none of these fit, copy the last few lines the terminal printed and send them, along with your Linux version, to dwirish@comcast.net.</p>
+</body>
+</html>
