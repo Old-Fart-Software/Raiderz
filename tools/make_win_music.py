@@ -2,11 +2,9 @@
 """Make the victory music, sounds/win-music.wav, from a MIDI file of Charpentier's Te Deum prelude.
 
 The piano arrangement in the MIDI file is played twice as fast, as industrial rock:
-  lead     the tune (the highest note of each chord): a brass section, three trumpets on the tune (an octave below the
-           MIDI file's) and two trombones an octave below them, doubled an octave higher by sawtooth waves (detuned in
-           threes and twos, swelling like the brass); in the brass, each player is slightly out of tune and time with
-           the others, every note swells in with a small scoop up to pitch, gets brighter the louder it is played, and
-           long notes get vibrato
+  lead     the tune (the highest note of each chord) on two sawtooth waves: a thick, warm one on the tune (an octave
+           below the MIDI file's), two saws slightly detuned against each other, and a single bright one an octave
+           above it (the tune as written); both swell in quickly and fall away as each note ends
   rhythm   palm-muted power chords (root, fifth and octave) chugging in eighth notes on the bass note of the moment, on a
            second distorted guitar; the inner chord notes ring as gritty pulse-wave stabs
   bass     a picked electric bass driving eighth notes on the same root
@@ -186,23 +184,16 @@ def render(path):
     lead, bass, stabs = roles(notes)
     end = max(s+d for s, d, _, _ in notes)
     n = int((end+2.5)*SR)
-    T, Tb, Sw, R, S, B, D, H = (np.zeros(n) for _ in range(8))  # trumpets, trombones, saws, rhythm, stabs, bass, drums, cymbals
+    Lo, Hi, R, S, B, D, H = (np.zeros(n) for _ in range(7))  # the two lead saws, rhythm, stabs, bass, drums, cymbals
     for s, d, m, v in lead:
         held = int(max(d-.02, .05)*SR)
         k = held+int(.25*SR)
-        for c, dl in ((-7, 0), (0, .008), (8, .014)):  # three trumpets, an octave below the tune as written
-            put(T, s+dl, brass(hz(m-12), k, held, v, 1.0, c))
-        for c, dl in ((-5, .004), (6, .011)):  # two trombones, an octave below them and a little darker
-            put(Tb, s+dl, brass(hz(m-24), k, held, v, .85, c))
-        # the same parts an octave higher (the tune as written, and an octave below it), as sawtooth waves: three
-        # slightly detuned on the tune and two on the lower line, swelling in and out like the brass
         env = np.minimum(1, np.arange(k)/(.02*SR))*(.85+.15*np.exp(-np.arange(k)/(.1*SR)))
         env[held:] *= np.exp(-np.arange(k-held)/(.07*SR))
         env *= .55+.45*v
-        for c in (-6, 0, 6):
-            put(Sw, s, saw(hz(m)*2**(c/1200), k, rng.random())*env)
-        for c in (-4, 4):
-            put(Sw, s, .8*saw(hz(m-12)*2**(c/1200), k, rng.random())*env)
+        for c in (-7, 7):  # on the tune: two saws a few cents apart, for a thick, warm sound
+            put(Lo, s, saw(hz(m-12)*2**(c/1200), k, rng.random())*env/2)
+        put(Hi, s, saw(hz(m), k, rng.random())*env)  # an octave above: one bright, clean saw
     for s, d, m, v in stabs:
         k = int((d+.25)*SR)
         f = hz(m)
@@ -269,16 +260,15 @@ def render(path):
     kick(D, last_on, 1.1)
     snare(D, last_on, .8)
     # the buses: shaped, driven and mixed
-    Br = T/3+.8*Tb/2
-    Br = lowpass(np.tanh(1.6*Br/np.abs(Br).max()), 7500, .8)  # the section, pushed a little, as a big band is miked
-    Sw = lowpass(np.tanh(1.4*Sw/np.abs(Sw).max()), 6000, .8)
-    Br = .62*Br+.38*Sw
+    Lo = lowpass(np.tanh(1.5*Lo/np.abs(Lo).max()), 4500, .8)  # warm, pushed a little
+    Hi = lowpass(Hi/np.abs(Hi).max(), 8000, .8)              # bright
+    Ld = .6*Lo+.4*Hi
     R = lowpass(np.tanh(5.0*lowpass(R, 5000)), 3600, .8)
     S = np.tanh(1.6*lowpass(S, 3000))
     B = np.tanh(1.8*lowpass(B, 1200, .7))
     D = np.tanh(1.5*D)
     H = highpass(H, 5000)
-    mix = .7*Br+.3*R+.16*S+.28*B+.38*D+.35*H
+    mix = .7*Ld+.3*R+.16*S+.28*B+.38*D+.35*H
     room = np.zeros(n)  # a short room: three feedback echoes
     for ms, g in ((29, .3), (37, .26), (43, .22)):
         k = int(ms/1000*SR)
