@@ -58,6 +58,8 @@ class WinSequenceTests(unittest.TestCase):
         self.assertEqual(g.st, 'win')
         g.audio.played.clear()
         p0, PT0 = g.cam.p, len(g.PT)
+        self.run_for(2.05)  # (no explosion left to wait for: the music starts after 2 s)
+        self.assertNotEqual(g.winAt, r.math.inf)
         steps = []
         self.run_for(.5)
         for _ in range(9):  # at 0.5 s, 1.5 s ... 8.5 s
@@ -81,10 +83,30 @@ class WinSequenceTests(unittest.TestCase):
         g.mx, g.my = 200, 200
         g.mouse_down()
         self.assertEqual((g.st, g.th, g.paused), ('win', th0, False))
-        self.run_for(7.5)
+        self.run_for(9.5)
         g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
         self.assertEqual(g.st, 'title')
 
+
+    def test_victory_waits_for_the_last_explosion(self):
+        """The victory music and summary wait until the last enemy's explosion has burned out, then 2 s more."""
+        g = self.g
+        played = []
+        g.audio.play_music = played.append
+        g.boom(r.ad(g.cam.p, g.cam.f, 800), 1.3)  # the last enemy blowing up
+        g.EN = []
+        g.update(1/60)
+        self.assertEqual(g.st, 'win')
+        t = 0.0
+        while g.PT:
+            self.run_for(.1)
+            t += .1
+        self.assertGreater(t, 2.5)  # its debris burned for a while
+        self.assertEqual(played, [])
+        self.run_for(1.9)
+        self.assertEqual(played, [])
+        self.run_for(.2)
+        self.assertEqual(played, ['coda'])
 
     def test_opening_screen_drifts_with_background_ahead(self):
         """Back on the opening screen after a game, the background picture is straight ahead and the stars stream past

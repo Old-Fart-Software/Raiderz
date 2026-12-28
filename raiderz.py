@@ -1618,7 +1618,7 @@ class Game:
         self.EN, self.LS, self.EM, self.PT = [], [], [], []
         self.cool, self.BASE, self.msgT, self.msg, self.sbT, self.wpN, self.mvN = 0.0, None, 0.0, '', 0.0, 0, 0
         self.sbBonus = self.sbLeft = 0
-        self.winAt, self.winStep = 0.0, 0
+        self.winAt, self.winQuiet, self.winStep = 0.0, 0.0, 0
         self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
         self.skill = 1  # skill level, 1 to 10: makes the enemies tougher in even steps (see sk_f)
         self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
@@ -2212,11 +2212,11 @@ class Game:
                 self.score += self.sbBonus
                 self.st = 'win'
                 self.mdown = False
-                self.winAt, self.winStep = now(), 0  # when the victory music starts
-                self.audio.play_music('coda')
+                self.winAt, self.winQuiet, self.winStep = math.inf, 0.0, 0  # the music waits for the last explosion
 
     # After the last fleet falls: no more control of the ship, but it coasts on (at least at speed 2, so the stars keep
-    # drifting past), explosions finish, and every 2 s of the victory music a new line of the summary appears with a
+    # drifting past). The last explosion plays out in silence; 2 s after its last debris and embers have burned out the
+    # victory music starts (winAt, until then infinity), and every 2 s of it a new line of the summary appears with a
     # close-range enemy explosion sound: at 2 s, 4 s, 6 s and 8 s. Clicking to continue works from 9 s, when the prompt shows.
     WIN_CUE = (2, 4, 6, 8)
 
@@ -2251,11 +2251,23 @@ class Game:
     #         powers down, its engine winding down, the lights dimming and the readouts failing, and drifts to a stop;
     #         a voice: "The last Starbase has been destroyed." ... "The Federation has fallen."
     LOSS_CUE = (2, 4, 6, 8)
-    # the readouts of the cockpit and the panel, as (x, y, w, h, the second they fail (ship), the second they fail (bases));
-    # the two radars as (centre x, centre y, radius, 0, ...), round (their labels are painted on, not lit)
-    LOSS_Z = ((440, 786, 340, 110, .5, 4.6), (60, 812, 200, 88, .9, 5), (VW-260, 812, 200, 88, 1.3, 5.4),
-              (95, 95, 53, 0, 1.7, 5.8), (VW-95, 95, 53, 0, 2.1, 6.2), (1206, 40, 368, 368, 2.5, 99),
-              (1206, 636, 368, 124, 2.9, 6.6))
+    # When the power fails, the lights of the cockpit's instruments and the panel's readouts stop working one by one,
+    # each flickering for 0.45 s first. The second each fails, (ship destroyed, last starbase lost):
+    #   0 the console (its screen, warning lights and coloured lamps)  1 the speed and energy dials  2 the fuel and
+    #   damage dials  3 the front radar  4 the rear radar  5 the sector map (never, as the Federation falls)
+    #   6 the gauges and status
+    LOSS_T = ((.5, 4.6), (.9, 5), (1.3, 5.4), (1.7, 5.8), (2.1, 6.2), (2.5, 99), (2.9, 6.6))
+    PWZ = (True,)*7
+
+    def pw(self, i):
+        return not (self.st == 'over' and self.lossK) or self.PWZ[i]
+
+    def power_tick(self):
+        if self.st != 'over' or not self.lossK:
+            return
+        t = now()-self.lossAt
+        self.PWZ = tuple(t < z[0 if self.lossK == 'ship' else 1]-.45 or
+                         (t < z[0 if self.lossK == 'ship' else 1] and random.random() < .5) for z in self.LOSS_T)
     lossK, lossAt, lossStep, lossVo, lossMap, nSpk, pwr, wflash, kills = '', 0.0, 0, 0, 0, 0.0, 1.0, 0.0, 0
     lossV = (0.0, 0.0, 0.0)
     SBlost = []
@@ -2343,15 +2355,6 @@ class Game:
         if self.lossK == 'bases':
             shade(s, (0, 0, VW, LH), (0, 0, 0), (1-self.pwr)*.55)
             self.loss_map(t)
-        for z in self.LOSS_Z:
-            t0 = z[4 if self.lossK == 'ship' else 5]
-            a = 0 if t < t0-.45 else ((.85 if random.random() < .5 else 0) if t < t0 else .88)
-            if a and z[3]:
-                shade(s, z[:4], (2, 3, 6), a)
-            elif a:  # a radar: a dark disc
-                o = pygame.Surface((2*z[2], 2*z[2]), pygame.SRCALPHA)
-                pygame.draw.circle(o, (2, 3, 6, int(255*a)), (z[2], z[2]), z[2])
-                s.blit(o, (z[0]-z[2], z[1]-z[2]))
         if self.wflash > 0:
             shade(s, (0, 0, VW, LH), (255, 250, 240), min(1, self.wflash*1.2))
 
@@ -2410,6 +2413,14 @@ class Game:
         self.msgT -= dt
         if self.BASE:
             self.BASE.ang += .5*dt
+        if self.winAt == math.inf:
+            if self.PT:
+                self.winQuiet = 0.0
+            else:
+                self.winQuiet += dt
+                if self.winQuiet >= 2:
+                    self.winAt = now()
+                    self.audio.play_music('coda')
         t = now()-self.winAt
         while self.winStep < len(self.WIN_CUE) and t >= self.WIN_CUE[self.winStep]:
             self.winStep += 1
@@ -2839,10 +2850,20 @@ class Game:
         pygame.draw.line(s, lc, (c, c-r+2), (c, c+r-2))
         return s
 
-    def dial_needle(self, s, cx, cy, f, warn):
+    def dial_needle(self, s, cx, cy, f, warn, lit=True, lb=''):
         r = 34
+        if not lit:  # its lights off: a dark face, unlit markings, the needle dropped to zero
+            pygame.draw.circle(s, (4, 6, 5), (cx, cy), r)
+            for i in range(11):
+                a = (135+27*i)*math.pi/180
+                pygame.draw.line(s, (30, 38, 42), (cx+math.cos(a)*r*.76, cy+math.sin(a)*r*.76),
+                                 (cx+math.cos(a)*r*.92, cy+math.sin(a)*r*.92), 1 if i % 5 else 2)
+            tx(s, lb, cx, cy+r*.62, '#26332f', 10, 'center')
+            f, col = 0, (74, 80, 90)
+        else:
+            col = (255, 90, 90) if warn else (255, 179, 71)
         a = (135+270*cl(f, 0, 1))*math.pi/180
-        pygame.draw.line(s, (255, 90, 90) if warn else (255, 179, 71), (cx, cy), (cx+math.cos(a)*r*.82, cy+math.sin(a)*r*.82), 3)
+        pygame.draw.line(s, col, (cx, cy), (cx+math.cos(a)*r*.82, cy+math.sin(a)*r*.82), 3)
         pygame.draw.circle(s, (204, 204, 221), (cx, cy), 4)
 
     def led(self, s, x, y, c, on):
@@ -2863,25 +2884,29 @@ class Game:
         t = now()
         bk = lambda p, ph: math.sin(t*p+ph) > 0
         s.blit(self.cockpit_s, (0, 0))
-        tx(s, self.mode.upper()+' CONTROL', 590, 828, '#5dff7a', 12, 'center')
-        pl = self.st in ('play', 'warp')
-        w = 'DMG CRITICAL' if pl and self.dmgAl else 'FUEL CRITICAL' if pl and self.fuelAl else ''
-        tx(s, 'SPD '+str(self.th)+'   '+(w or 'SYS NOMINAL'), 590, 846, '#ff3a3a' if w else '#5dff7a', 12, 'center')
-        self.dial_needle(s, 118, 856, self.th/10, False)
-        self.dial_needle(s, 215, 860, self.energy/100, self.energy < 20)
-        self.dial_needle(s, VW-215, 860, self.fuel/100, self.fuel <= 25)
-        self.dial_needle(s, VW-118, 856, self.dmg/100, self.dmg > 50)
+        if self.pw(0):
+            tx(s, self.mode.upper()+' CONTROL', 590, 828, '#5dff7a', 12, 'center')
+            pl = self.st in ('play', 'warp')
+            w = 'DMG CRITICAL' if pl and self.dmgAl else 'FUEL CRITICAL' if pl and self.fuelAl else ''
+            tx(s, 'SPD '+str(self.th)+'   '+(w or 'SYS NOMINAL'), 590, 846, '#ff3a3a' if w else '#5dff7a', 12, 'center')
+        else:  # a dead screen
+            s.fill((2, 4, 3), (470, 810, 240, 44))
+            pygame.draw.rect(s, (26, 42, 36), (470, 810, 240, 44), 1)
+        self.dial_needle(s, 118, 856, self.th/10, False, self.pw(1), 'SPD')
+        self.dial_needle(s, 215, 860, self.energy/100, self.energy < 20, self.pw(1), 'ENG')
+        self.dial_needle(s, VW-215, 860, self.fuel/100, self.fuel <= 25, self.pw(2), 'FUEL')
+        self.dial_needle(s, VW-118, 856, self.dmg/100, self.dmg > 50, self.pw(2), 'DMG')
         L = [('#ff3a3a', self.dmg > 50 and bk(8, 0)), ('#ffb02e', self.fuel <= 25 and bk(5, 1)), ('#3aff6a', True),
              ('#3ad0ff', bk(1.2, 0)), ('#ff5a3a', bool(self.tgt) and self.st == 'play'), ('#ffe23a', bool(self.BASE) and bk(3, 2)),
              ('#7aff3a', self.cool > 0 and self.st == 'play'), ('#5a7aff', bk(2.3, 4))]
         for i, (c, on) in enumerate(L):
-            self.led(s, 440+i*43, 796, c, on)
+            self.led(s, 440+i*43, 796, c, on and self.pw(0))
         for i, c in enumerate(('#ff4a4a', '#ffb02e', '#3aff6a', '#3ad0ff', '#c05aff')):
-            on = bk(1+i*.45, i*1.7)
+            on = bk(1+i*.45, i*1.7) and self.pw(0)
             s.fill(hexc(c) if on else (32, 36, 46), (456+i*52, 872, 28, 16))
             pygame.draw.rect(s, (5, 7, 10), (456+i*52, 872, 28, 16), 1)
-        self.radar(95, 95, 50, True, 'FRONT')
-        self.radar(VW-95, 95, 50, False, 'REAR')
+        self.radar(95, 95, 50, True, 'FRONT', self.pw(3))
+        self.radar(VW-95, 95, 50, False, 'REAR', self.pw(4))
 
     def credits(self):
         s = self.screen
@@ -2906,8 +2931,13 @@ class Game:
             tx(s, ln, 1390, y, co, 12, 'center')
             y += 20
 
-    def radar(self, cx, cy, r, front, lb):
+    def radar(self, cx, cy, r, front, lb, lit=True):
         s, cam = self.screen, self.cam
+        if not lit:  # its lights off: a dark screen, no grid, no blips (the label is painted on)
+            pygame.draw.circle(s, (3, 5, 4), (cx, cy), r)
+            pygame.draw.circle(s, (27, 38, 34), (cx, cy), r, 2)
+            tx(s, lb, cx, cy+r+20, '#9ab', 14, 'center')
+            return
         s.blit(self.radar_bg, (cx-r-2, cy-r-2))
 
         def place(d):
@@ -2943,6 +2973,8 @@ class Game:
                 f = self.FL[y][x] if self.FL else None
                 s.fill((29, 42, 68) if (x == hx_ and y == hy_) else (10, 13, 22), (X, Y, 45, 45))
                 pygame.draw.rect(s, (38, 48, 74), (X, Y, 46, 46), 1)
+                if not self.pw(5):  # the map's lights off
+                    continue
                 if f:
                     pygame.draw.polygon(s, (255, 74, 74), [(X+22, Y+8), (X+36, Y+22), (X+22, Y+36), (X+8, Y+22)])
                     tx(s, len(f), X+22, Y+28, '#000', 16, 'center')
@@ -2990,17 +3022,19 @@ class Game:
         s.fill((10, 13, 22), (1360, 560, 60, 32))
         pygame.draw.rect(s, (127, 232, 255), (1360, 560, 60, 32), 1)
         tx(s, self.skill, 1390, 584, '#7fe8ff', 20, 'center')
+        lit = self.pw(6)  # the gauges and status lines, lit or with their lights off
+        tc = '#7fe8ff' if lit else '#252c3c'
         for lb, v, y, c in (('ENERGY', self.energy, 650, (58, 208, 106)), ('FUEL', self.fuel, 676, (224, 176, 48)), ('DAMAGE', self.dmg, 702, (224, 64, 64))):
-            tx(s, lb, 1206, y)
-            pygame.draw.rect(s, (58, 70, 102), (1330, y-16, 245, 19), 1)
+            tx(s, lb, 1206, y, tc)
+            pygame.draw.rect(s, (58, 70, 102) if lit else (30, 37, 56), (1330, y-16, 245, 19), 1)
             w = int(240*cl(v, 0, 100)/100)
-            if w > 0:
+            if w > 0 and lit:
                 s.fill(c, (1332, y-14, w, 14))
         left = sum(len(f) for r in self.FL for f in r if f) if self.FL else 0
-        tx(s, 'SPEED  '+str(self.th)+' / 10', 1206, 730, '#7fe8ff', 16)
-        tx(s, 'SCORE  '+str(self.score).zfill(6), 1574, 730, '#7fe8ff', 16, 'right')
-        tx(s, 'SECTOR '+str(self.ps[0]+1)+','+str(self.ps[1]+1), 1206, 750, '#7fe8ff', 16)
-        tx(s, 'ENEMIES  '+str(left)+('+' if self.OF else ''), 1574, 750, '#7fe8ff', 16, 'right')
+        tx(s, 'SPEED  '+str(self.th)+' / 10', 1206, 730, tc, 16)
+        tx(s, 'SCORE  '+str(self.score).zfill(6), 1574, 730, tc, 16, 'right')
+        tx(s, 'SECTOR '+str(self.ps[0]+1)+','+str(self.ps[1]+1), 1206, 750, tc, 16)
+        tx(s, 'ENEMIES  '+str(left)+('+' if self.OF else ''), 1574, 750, tc, 16, 'right')
         s.fill((42, 51, 80), (1206, 760, 368, 2))
         cam = self.cam
         if self.tgt and st == 'play':
@@ -3106,6 +3140,7 @@ class Game:
 
     def render(self):
         s = self.screen
+        self.power_tick()
         s.fill((0, 0, 0))
         self.scene()
         if self.shake > 0:
