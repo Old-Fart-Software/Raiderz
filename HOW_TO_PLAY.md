@@ -11,7 +11,7 @@ Destroy every enemy fleet in the galaxy before the enemy destroys all of your st
 
 Win or lose, the game ends with a short sequence while its music plays. You can't steer, fire or change speed, and the summary appears a line at a time. You can click or press Space to go back to the opening screen once the whole summary is up, about 9 seconds in.
 
-- **Victory:** the ship coasts on while the last explosion fades. Two seconds after it has burned out, the victory music starts and the summary begins: "Congratulations!", the starbases you saved and your score.
+- **Victory:** the ship coasts on while the last explosion fades. Once it has burned out, the victory music starts and the summary begins: "Congratulations!", the starbases you saved and your score.
 - **Ship destroyed:** a white flash, and the alarms cut out. The wreck tumbles through its own debris and sparks, any enemies left still flying round it, while the cockpit readouts flicker and die one by one, and a voice says "Hull integrity lost. Ship destroyed." Then come how many enemy ships you destroyed, how many starbases still stand, and your score.
 - **Last starbase destroyed:** a voice announces "The last Starbase has been destroyed." The sector map lights up each lost starbase in red while the enemy fleets close in. Your ship powers down and drifts to a stop. Then "The Federation has fallen", how many enemy ships you destroyed, and your score.
 

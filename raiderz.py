@@ -1618,7 +1618,7 @@ class Game:
         self.EN, self.LS, self.EM, self.PT = [], [], [], []
         self.cool, self.BASE, self.msgT, self.msg, self.sbT, self.wpN, self.mvN = 0.0, None, 0.0, '', 0.0, 0, 0
         self.sbBonus = self.sbLeft = 0
-        self.winAt, self.winQuiet, self.winStep = 0.0, 0.0, 0
+        self.winAt, self.winStep = 0.0, 0
         self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
         self.skill = 1  # skill level, 1 to 10: makes the enemies tougher in even steps (see sk_f)
         self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
@@ -2212,10 +2212,10 @@ class Game:
                 self.score += self.sbBonus
                 self.st = 'win'
                 self.mdown = False
-                self.winAt, self.winQuiet, self.winStep = math.inf, 0.0, 0  # the music waits for the last explosion
+                self.winAt, self.winStep = math.inf, 0  # the music waits for the last explosion
 
     # After the last fleet falls: no more control of the ship, but it coasts on (at least at speed 2, so the stars keep
-    # drifting past). The last explosion plays out in silence; 2 s after its last debris and embers have burned out the
+    # drifting past). The last explosion plays out in silence; as soon as its last debris and embers have burned out the
     # victory music starts (winAt, until then infinity), and every 2 s of it a new line of the summary appears with a
     # close-range enemy explosion sound: at 2 s, 4 s, 6 s and 8 s. Clicking to continue works from 9 s, when the prompt shows.
     WIN_CUE = (2, 4, 6, 8)
@@ -2413,14 +2413,9 @@ class Game:
         self.msgT -= dt
         if self.BASE:
             self.BASE.ang += .5*dt
-        if self.winAt == math.inf:
-            if self.PT:
-                self.winQuiet = 0.0
-            else:
-                self.winQuiet += dt
-                if self.winQuiet >= 2:
-                    self.winAt = now()
-                    self.audio.play_music('coda')
+        if self.winAt == math.inf and not self.PT:
+            self.winAt = now()
+            self.audio.play_music('coda')
         t = now()-self.winAt
         while self.winStep < len(self.WIN_CUE) and t >= self.WIN_CUE[self.winStep]:
             self.winStep += 1
