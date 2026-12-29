@@ -296,7 +296,7 @@ const LT0=nm([.5,.8,-.3]);let LT=LT0;
 // n: unit face normal, vv: vector from the face to the viewer, L: unit direction to the light. Returns [brightness, highlight].
 function shade(n,vv,L){const V=nm(vv),nn=dot(n,V)<0?[-n[0],-n[1],-n[2]]:n,df=Math.max(0,dot(nn,L)),sh=.34+.2*dot(nn,V)+.62*df,h=nm(ad(L,V));return[sh,df>0?.5*Math.pow(Math.max(0,dot(nn,h)),12):0]}
 // ---------- state ----------
-let winAt=0,winQuiet=0,winStep=0,lossK='',lossAt=0,lossStep=0,lossVo=0,lossV=[0,0,0],lossMap=0,nSpk=0,pwr=1,wflash=0,kills=0,SBlost=[],st='title',paused=false,th=3,energy=100,fuel=100,dmg=0,score=0,ps=[0,0],FL=[],EN=[],LS=[],EM=[],PT=[],cool=0,SB=[],BASE=null,msgT=0,msg='',sbT=0,wpN=0,mvN=0,mode='mouse',OF=[],rsh=0,revY=false,skill=1,dmgAl=false,fuelAl=false,nD=0,nF=0,overMsg='SHIP DESTROYED',sbBonus=0,sbLeft=0,wt=0,wd=[0,0],tgt=null,flash=0,shake=0,last=0,shotN=0;
+let winAt=0,winStep=0,lossK='',lossAt=0,lossStep=0,lossVo=0,lossV=[0,0,0],lossMap=0,nSpk=0,pwr=1,wflash=0,kills=0,SBlost=[],st='title',paused=false,th=3,energy=100,fuel=100,dmg=0,score=0,ps=[0,0],FL=[],EN=[],LS=[],EM=[],PT=[],cool=0,SB=[],BASE=null,msgT=0,msg='',sbT=0,wpN=0,mvN=0,mode='mouse',OF=[],rsh=0,revY=false,skill=1,dmgAl=false,fuelAl=false,nD=0,nF=0,overMsg='SHIP DESTROYED',sbBonus=0,sbLeft=0,wt=0,wd=[0,0],tgt=null,flash=0,shake=0,last=0,shotN=0;
 const S=6000,stars=Array.from({length:800},()=>[rnd(0,S),rnd(0,S),rnd(0,S)]);
 function vn(x,y,s){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,h=(a,b)=>{const n=Math.sin(a*127.1+b*311.7+s*74.7)*43758.5453;return n-Math.floor(n)},u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);return h(xi,yi)*(1-u)*(1-v)+h(xi+1,yi)*u*(1-v)+h(xi,yi+1)*(1-u)*v+h(xi+1,yi+1)*u*v}
 function fbm(x,y,s){let a=.5,t=0;for(let i=0;i<5;i++){t+=a*vn(x,y,s+i);x*=2.03;y*=2.03;a*=.5}return t}
@@ -419,7 +419,7 @@ if(BASE){BASE.ang+=.5*dt;const bd=len(sub(BASE.p,cam.p));if(bd<100&&!BASE.inn){B
  if(fuel<=25){if(!fuelAl)nF=now+1.05;if(now>=nF&&now>=voiceEnd+.15){try{SFX.voice(vfBuf,'Fuel status critical!')}catch(e){}nF+=5*2;if(nF<now)nF=now+5*2}fuelAl=true}else fuelAl=false}shake=Math.max(0,shake-dt*1.8);
 let best=-1;tgt=null;for(const e of EN){const d=sub(e.p,cam.p),z=dot(d,cam.f);if(z>0){const c=z/len(d);if(c>best){best=c;tgt=e}}}
 if(dmg>=100){lose();boom(cam.p,2)}
-else if(sectorCleared){FL[ps[1]][ps[0]]=null;score+=250;checkBases(mvN>2);if(!SB.flat().some(Boolean)){lose('ALL STARBASES DESTROYED');return}if(FL.every(r=>r.every(c=>!c))&&!OF.length){sbLeft=SB.flat().filter(Boolean).length;sbBonus=sbLeft*1000;score+=sbBonus;st='win';mdown=false;winAt=Infinity;winQuiet=0;winStep=0}}}
+else if(sectorCleared){FL[ps[1]][ps[0]]=null;score+=250;checkBases(mvN>2);if(!SB.flat().some(Boolean)){lose('ALL STARBASES DESTROYED');return}if(FL.every(r=>r.every(c=>!c))&&!OF.length){sbLeft=SB.flat().filter(Boolean).length;sbBonus=sbLeft*1000;score+=sbBonus;st='win';mdown=false;winAt=Infinity;winStep=0}}}
 // ---------- render ----------
 function drawShip(e){const M=e.b?SBM:TY[e.t].m,s=M.s,W=M.v.map(v=>{let x=v[0]*s,y=v[1]*s;const z=v[2]*s;if(e.b){const c=Math.cos(e.ang),sn=Math.sin(e.ang),x0=x;x=x0*c-y*sn;y=x0*sn+y*c}return ad(e.p,[e.r[0]*x+e.u[0]*y+e.f[0]*z,e.r[1]*x+e.u[1]*y+e.f[1]*z,e.r[2]*x+e.u[2]*y+e.f[2]*z])}),P=W.map(pr),fl=[];
 for(const f of M.f){let z=0,ok=1;for(const i of f.i){z+=P[i][2];if(P[i][2]<2)ok=0}if(ok)fl.push([z/f.i.length,f])}
@@ -699,7 +699,7 @@ function fuelTone(on){try{if(!on){nFT=0;return}const t=performance.now()/1000;if
  // until the recording is decoded: the old two-note tone
  const n=a.currentTime,f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=1200;f.connect(a.destination);[[0,130.81],[.55,196]].forEach(([o0,fr])=>{const v=a.createGain();v.gain.setValueAtTime(.001,n+o0);v.gain.linearRampToValueAtTime(.25,n+o0+.04);v.gain.setValueAtTime(.25,n+o0+.38);v.gain.linearRampToValueAtTime(.001,n+o0+.45);v.connect(f);for(const ty of['sawtooth','square']){const o=a.createOscillator();o.type=ty;o.frequency.value=fr;o.connect(v);o.start(n+o0);o.stop(n+o0+.47)}})}}catch(e){}}
 // After the last fleet falls: no more control of the ship, but it coasts on (at least at speed 2, so the stars keep
-// drifting past). The last explosion plays out in silence; 2 s after its last debris and embers have burned out the
+// drifting past). The last explosion plays out in silence; as soon as its last debris and embers have burned out the
 // victory music starts (winAt, until then Infinity), and every 2 s of it a new line of the summary appears with a
 // close-range enemy explosion sound: at 2 s, 4 s, 6 s and 8 s. Clicking to continue works from 9 s, when the prompt shows.
 const WIN_CUE=[2,4,6,8],winReady=()=>performance.now()/1000>=winAt+9;
@@ -707,7 +707,7 @@ function winUpdate(dt){sbT-=dt;bgT+=dt;rsh=Math.max(0,rsh-dt/.7);cam.p=ad(cam.p,
  for(const l of LS){l.p=ad(l.p,l.v,dt);l.l-=dt}LS=LS.filter(l=>l.l>0);for(const m of EM){m.p=ad(m.p,m.v,dt);m.l-=dt}EM=EM.filter(m=>m.l>0);
  for(const p of PT){p.l-=dt;p.p=ad(p.p,p.v,dt);if(p.k==='s'){p.v=p.v.map(k=>k*(1-1.2*dt))}if(p.k==='c'){p.v=p.v.map(k=>k*(1-.3*dt));if(Math.random()<dt*20)PT.push({k:'g',p:[...p.p],v:[0,0,0],l:.5,L:.5,s:9,c:'255,140,40'})}}
  PT=PT.filter(p=>p.l>0);flash=Math.max(0,flash-dt*1.6);shake=Math.max(0,shake-dt*1.8);msgT-=dt;if(BASE)BASE.ang+=.5*dt;
- if(winAt===Infinity){if(PT.length)winQuiet=0;else if((winQuiet+=dt)>=2){winAt=performance.now()/1000+.3;playCoda()}}
+ if(winAt===Infinity&&!PT.length){winAt=performance.now()/1000+.3;playCoda()}
  const t=performance.now()/1000-winAt;while(winStep<WIN_CUE.length&&t>=WIN_CUE[winStep]){winStep++;snd('boom',1)}}
 // The opening screen: whenever it comes up, the current background picture is placed straight ahead (after a game the
 // ship may be facing away from it), and while it shows the ship drifts forward at speed 3 so the stars stream past.
