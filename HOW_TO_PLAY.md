@@ -15,7 +15,7 @@ Win or lose, the game ends with a short sequence while its music plays. You can'
 - **Ship destroyed:** a white flash, and the alarms cut out. The wreck tumbles through its own debris and sparks, any enemies left still flying round it, while the cockpit readouts flicker and die one by one, and a voice says "Hull integrity lost. Ship destroyed." Then come how many enemy ships you destroyed, how many starbases still stand, and your score.
 - **Last starbase destroyed:** a voice announces "The last Starbase has been destroyed." The sector map lights up each lost starbase in red while the enemy fleets close in. Your ship powers down and drifts to a stop. Then "The Federation has fallen", how many enemy ships you destroyed, and your score.
 
-Each game starts with 2 to 4 starbases near the middle of the map and enemy fleets of 2 to 4 ships each. How many fleets depends on the skill level: 6 at levels 1 to 3, 12 at 4 to 6, 15 at 7 to 9 and 20 at level 10.
+Each game starts with 2 to 4 starbases near the middle of the map and enemy fleets of 2 to 4 ships each. How many fleets depends on the skill level: 12 at levels 1 to 6, 15 at 7 to 9 and 20 at level 10. So does how many of them are big 4-ship fleets: a third at levels 1 to 3, half at level 4, rising to three quarters at level 8 and above. The rest are split evenly between 2-ship and 3-ship fleets.
 
 ## Starting the game
 
@@ -104,7 +104,7 @@ A warp costs 3% fuel plus 3% for each sector of distance: about 6% to a neighbor
 
 Flying also burns fuel slowly, faster at higher speeds: at speed 10 you use about 6% a minute. If fuel runs out, your ship stops and you cannot warp, so keep enough in reserve to reach a starbase.
 
-Every second warp, each enemy fleet moves one sector closer to its nearest starbase.
+Each warp gives the enemy fleets a chance to move one sector. How often a fleet moves depends on its size: see How fleets move, under Starbases.
 
 ## Combat
 
@@ -129,7 +129,7 @@ Enemy speeds use the same steps as your speed dial: a Hawk at skill level 1 flie
 
 **How the skill level changes the enemies**
 
-The skill level also sets how many enemy fleets you face: 6 at levels 1 to 3, 12 at 4 to 6, 15 at 7 to 9 and 20 at level 10.
+The skill level also sets how many enemy fleets you face: 12 at levels 1 to 6, 15 at 7 to 9 and 20 at level 10.
 
 | Skill | Hawk hits | Raider hits | Striker hits | Hawk speed | Raider speed | Striker speed | Rate of fire | Dodges about every |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -165,21 +165,26 @@ Starbases are your only way to refuel and repair, and losing all of them loses t
 
 1. Warp to a sector with a yellow circle on the map.
 2. Find the station: a slowly rotating double ring, marked by a yellow circle in the view and on the radars. The panel shows its distance.
-3. Fly within 100 units of its center. A rising tone plays, fuel fills to 100%, damage drops to 0, and the message "Fuel tanks are full. Damage has been repaired." appears.
+3. Fly within 100 units of its center and **come to a full stop** (speed 0). Docking doesn't start while you're still moving.
+4. "Docking. A repair drone is on its way." appears, and the starbase's repair drone flies out to your ship. It's a small six-sided yellow pod with six jointed arms folded along its sides: a power drill, a circular saw, two hands, a welding torch and a claw.
+5. It hovers in front of you, unfolds its arms and works on the ship: the arms reach and sway, the drill and saw spin and throw sparks, the torch flashes blue, the fingers flex and the claw grips, with a run of buzzes and whirs. While the drone is on its way and working, you can't steer, change speed or warp.
+6. Fuel fills to 100% and damage drops to 0. A rising tone plays, the message "Fuel tanks full. Damage has been repaired." appears and a voice says it. You're free to fly again, and the drone heads home.
 
-To dock again, fly more than 160 units away, then come back. Your lasers are offline while you are in a starbase sector.
+The whole visit takes about 6 seconds. To dock again, fly more than 160 units away, then come back. Your lasers are offline while you are in a starbase sector.
 
 **How the enemy destroys starbases**
 
-- A starbase is destroyed when 2 or more separate enemy fleets sit in the 8 sectors around it, diagonals included. One fleet alone, however large, cannot destroy it.
-- No starbase can be destroyed during the enemy's first two moves, which happen on your 2nd and 4th warps.
-- If you are fighting a fleet in a sector next to a starbase, that starbase is safe until you clear the sector. If 2 or more fleets are still next to it after that, it is destroyed.
+- A starbase is destroyed only when enemy fleets fill **all 8 sectors around it**, diagonals included. Destroy any one of them and the starbase is safe again until the gap is filled.
+- That takes at least 8 fleets. Every skill level starts with at least 12, so every starbase is at risk.
+- No starbase can be destroyed before your 6th warp.
+- If you are fighting a fleet in a sector next to a starbase, that starbase is safe until you clear the sector.
 
 **How fleets move**
 
-- Every second warp, each fleet moves one sector toward its nearest starbase.
+- How often a fleet moves depends on its size: a fleet of 4 ships moves one sector on every warp, a fleet of 3 on every second warp, and a fleet of 2 on every third warp.
+- The fleets gang up on one starbase at a time, the one with the fewest empty sectors around it. Each fleet heads for the nearest empty sector next to that starbase and parks there. The fleets work together. If one is blocked, the fleets already parked around the starbase slide along to open a sector for it, or a fleet in the way steps aside. If none of them can move, it waits for the next warp.
 - Fleets never merge, never share a sector and never enter a starbase's sector.
-- No more than 5 fleets are on the map at once. The rest wait just off the edge and move in as you destroy fleets, so you are never facing everyone at once.
+- No more than 10 fleets are on the map at once. The rest wait just off the edge and move in as fleets leave the map or are destroyed.
 
 ## Warnings and alerts
 
@@ -202,9 +207,9 @@ You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker
 
 **Tips**
 
-- Watch the map before you warp. Head first for fleets that are close to a starbase, especially where two fleets could both end up next to the same one.
-- Remember that fleets move every second warp, so short hops buy you time; long jumps across the map cost fuel without slowing the enemy.
-- Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%.
+- Watch the map before you warp. When fleets are closing in around a starbase, breaking just one of them out of the ring saves it.
+- Hunt the big fleets first: a 4-ship fleet moves on every warp, while a 2-ship fleet moves only on every third.
+- Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%. Clear the starbase's sector of enemies first, since you can't move while the drone works.
 - Take Strikers seriously. Four of their missiles will destroy you, and they take 3 laser hits at skill level 1, rising to 18 at skill level 10.
 - Use the radars. A dot on the rear radar means something is behind you; turn to face it before it lines up a shot.
 - Lead moving targets, since your laser shots keep their original path.

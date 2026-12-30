@@ -43,9 +43,9 @@ class EnemyMotionTests(unittest.TestCase):
                 self.assertAlmostEqual(r.vlen(r.sub(e.p, (0, 0, z0)))/.01, want, delta=1)
 
     def test_fleet_count_by_skill_level(self):
-        """6 fleets at skill 1-3, 12 at 4-6, 15 at 7-9 and 20 at 10, counting those still off the map."""
+        """12 fleets at skill 1-6, 15 at 7-9 and 20 at 10, counting those still off the map."""
         g = self.g
-        for skill, want in ((1, 6), (3, 6), (4, 12), (6, 12), (7, 15), (9, 15), (10, 20)):
+        for skill, want in ((1, 12), (3, 12), (4, 12), (6, 12), (7, 15), (9, 15), (10, 20)):
             g.skill = skill
             for _ in range(5):
                 g.new_game()

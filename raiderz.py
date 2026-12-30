@@ -757,14 +757,24 @@ def build_models():
             d_seam(SBM, k, 0, .5, 1, .5)
             if SBM.g[k][1] == 0:
                 d_pipe(SBM, k, .5, 0, .5, 1)
-    for M in (HK, RD, XW, SBM):
+    # The starbase's repair drone, an original design: a stubby six-sided utility pod in yellow-and-dark hazard bands, a
+    # blue sensor lens in front, a small thruster behind and an antenna with a red tip on top; its six working arms are
+    # built each frame so they can move (drone_arms). Front is +z.
+    DRM = Model(4.5, 1.6)
+    lathe(DRM, 0, 0, 0, 1, 1, [(-.9, 0), (-.9, .55), (-.6, .85), (.5, .85), (.8, .6), (.8, 0)], 6,
+          lambda i, j: '#80858f' if i in (0, 1) else (('#d9b43c' if j % 2 else '#3a3d44') if i == 2 else '#6a6f78' if i == 3 else '#55595f'))
+    lathe(DRM, 0, 0, 0, 1, 1, [(.78, 0), (.78, .42), (.93, .34), (.99, 0)], 10, lambda i, j: '#5fb8e8' if i == 2 else '#2c6f8f')
+    lathe(DRM, 0, 0, 0, 1, 1, [(-1.24, 0), (-1.24, .32), (-1.02, .36), (-.92, 0)], 8, lambda i, j: '#ffa04a' if i == 0 else '#5a5f68')
+    box(DRM, 0, .98, -.2, .03, .22, .03, '#9aa0aa')
+    box(DRM, 0, 1.22, -.2, .06, .04, .06, '#ff4a4a')
+    for M in (HK, RD, XW, SBM, DRM):
         M.finish()
-    for M in (HK, RD, XW):
+    for M in (HK, RD, XW, DRM):
         glow_prep(M)
-    return HK, RD, XW, SBM
+    return HK, RD, XW, SBM, DRM
 
 
-HK, RD, XW, SBM = build_models()
+HK, RD, XW, SBM, DRM = build_models()
 # sp: speed in the units of your own speed dial (100 units/s per step), plus the skill level
 TY = [Obj(n='HAWK', m=HK, pts=100, sp=3, tr=.9, fi=.35, hp=2),
       Obj(n='RAIDER', m=RD, pts=200, sp=4, tr=1.8, fi=1.2, hp=1),
@@ -1137,6 +1147,117 @@ def crack():
     return np.tanh(mix(parts))
 
 
+# The drone's six working arms, rebuilt every frame (in the drone's model units) so they can move. Each reaches out
+# from the left and right sides of the body in jointed segments, sideways and forward, with a tool on the end: two
+# long three-jointed arms with a spinning power drill and a spinning circular saw, two medium two-jointed arms with
+# hands whose fingers curl, and two short ones with a welding torch and a gripping claw. k: 0 folded back along the
+# body (in flight), 1 working, when each arm sways toward the ship on its own rhythm.
+DARM = (Obj(b=(-.8, .28, .3), L=(.95, .85, .6), w=.075, tool='drill', ph=0.0),
+        Obj(b=(.8, .28, .3), L=(.95, .85, .6), w=.075, tool='saw', ph=1.7),
+        Obj(b=(-.82, -.22, .25), L=(.62, .5), w=.06, tool='hand', ph=3.1),
+        Obj(b=(.82, -.22, .25), L=(.62, .5), w=.06, tool='hand', ph=4.4),
+        Obj(b=(-.6, -.6, .5), L=(.45, .38), w=.05, tool='torch', ph=2.3),
+        Obj(b=(.6, -.6, .5), L=(.45, .38), w=.05, tool='claw', ph=5.2))
+
+
+def drone_arms(t, k):
+    """The arms' model (finished) and the tool tips, for time t and unfold k."""
+    M, tips = Model(DRM.s, 1), {}
+    S, C = math.sin, math.cos
+
+    def tube(a, b, r0, r1, n, cf, sp=0.0, kf=None):
+        """A tube of n sides from a (radius r0) to b (radius r1; 0 for a point), turned by sp round its axis; ends
+        capped (in segments coloured by kf, if given)."""
+        ax = nm(sub(b, a))
+        p0 = nm(cr(ax, (0, 1, 0)) if abs(ax[1]) < .9 else cr(ax, (1, 0, 0)))
+        p1 = cr(ax, p0)
+        bi = len(M.v)
+
+        def ring(c, r):
+            for j in range(n):
+                q = j/n*6.2832+sp
+                M.v.append(list(ad(ad(c, p0, C(q)*r), p1, S(q)*r)))
+        ring(a, r0)
+        if r1 > 0:
+            ring(b, r1)
+        else:
+            M.v.append(list(b))
+        ca = len(M.v)
+        M.v.append(list(a))
+        cb = -1
+        if r1 > 0:
+            cb = len(M.v)
+            M.v.append(list(b))
+        for j in range(n):
+            j1, c = (j+1) % n, hexc(cf(j))
+            kc = hexc(kf(j) if kf else '#4a4f58')
+            if r1 > 0:
+                M.f.append(([bi+j, bi+j1, bi+n+j1, bi+n+j], c))
+                M.f.append(([cb, bi+n+j1, bi+n+j], kc if kf else c))
+            else:
+                M.f.append(([bi+j, bi+j1, bi+n], c))
+            M.f.append(([ca, bi+j, bi+j1], kc))
+
+    def blk(c, r, col):
+        box(M, c[0], c[1], c[2], r, r, r, col)
+    for A in DARM:
+        sx, sy = (1 if A.b[0] > 0 else -1), (1 if A.b[1] > 0 else -1 if A.b[1] < 0 else 0)
+        n, w = len(A.L), t+A.ph
+        tg = (sx*(1.7+.25*S(w*1.7)), A.b[1]*.9-.45+.25*S(w*1.3+1), 1.5+.3*S(w*.9+2))
+        d0 = nm(sub(tg, A.b))
+        pp = mul(nm(cr(d0, (0, 0, 1))), sx*(sy or 1))
+        bw = ((.55+.15*S(w*2.1), -.25+.2*S(w*1.6+.5), -.45+.2*S(w*2.6+1)) if n == 3 else (.5+.2*S(w*2.2), -.5+.25*S(w*1.8+.7)))
+        bf = (.5, -1.1, 1.1) if n == 3 else (.6, -1.2)
+        fold = nm((sx*.3, sy*.1, -1))
+        p, d = A.b, None
+        blk(p, A.w*1.4, '#3a3f48')
+        for i in range(n):
+            dw, df = nm(ad(d0, pp, bw[i])), nm(ad(fold, pp, bf[i]*.6))
+            d = nm(ad(mul(df, 1-k), dw, k))
+            q = ad(p, d, A.L[i])
+            tube(p, q, A.w, A.w*.85, 4, lambda j: '#9aa0aa' if j % 2 else '#b8bcc6')
+            blk(q, A.w*1.25, '#3a3f48')
+            p = q
+        rt = nm(cr((0, 1, 0), d) if abs(d[1]) < .9 else cr((1, 0, 0), d))
+        up = cr(d, rt)
+        at = lambda a, b, c: ad(ad(ad(p, d, a), up, b), rt, c)
+        if A.tool == 'drill':
+            tube(p, at(.12, 0, 0), .08, .08, 6, lambda j: '#555a63')
+            tube(at(.12, 0, 0), at(.65, 0, 0), .07, 0, 6, lambda j: '#c8ccd4' if j % 2 else '#6a707a', t*25*k)
+            tips['drill'] = at(.65, 0, 0)
+        elif A.tool == 'saw':
+            c = at(.36, 0, 0)
+            tube(p, at(.1, 0, 0), .06, .06, 4, lambda j: '#555a63')
+            tube(ad(c, rt, -.03), ad(c, rt, .03), .4, .4, 16, lambda j: '#e8eaee' if j % 2 else '#8a9099', t*18*k,
+                 lambda j: '#c4c9d2' if j % 4 < 2 else '#8d939d')
+            tips['saw'] = at(.76, 0, 0)
+        elif A.tool == 'hand':
+            cu = k*(.55+.5*S(t*2.6+A.ph))
+            tube(p, at(.16, 0, 0), .08, .08, 4, lambda j: '#c9a27a')
+            for o in (-.055, 0, .055):
+                a = at(.16, 0, o)
+                b = ad(a, rotV(d, rt, -cu*.6), .09)
+                tube(a, b, .022, .02, 4, lambda j: '#c9a27a')
+                tube(b, ad(b, rotV(d, rt, -cu*1.4), .08), .02, .016, 4, lambda j: '#b88f68')
+            side = 1 if A.b[0] < 0 else -1
+            a = at(.05, 0, .085*side)
+            dd = nm(ad(rotV(d, up, .9*side), up, -cu*.5))
+            tube(a, ad(a, dd, .1), .022, .018, 4, lambda j: '#c9a27a')
+        elif A.tool == 'torch':
+            tube(p, at(.22, 0, 0), .05, .025, 6, lambda j: '#8a5a2a')
+            tips['torch'] = at(.24, 0, 0)
+        else:
+            o = k*(.35+.3*S(t*3.1+A.ph))
+            tube(p, at(.06, 0, 0), .06, .06, 4, lambda j: '#555a63')
+            for sg in (-1, 1):
+                a = at(.06, sg*.04, 0)
+                b = ad(a, nm(ad(d, up, sg*o)), .16)
+                tube(a, b, .025, .02, 4, lambda j: '#d0d4dc')
+                tube(b, ad(b, nm(ad(d, up, -sg*.6)), .1), .02, .012, 4, lambda j: '#d0d4dc')
+    M.finish()
+    return M, tips
+
+
 def render_sfx():
     S = {}
     n = int(.34*SR)
@@ -1206,6 +1327,11 @@ def render_sfx():
         S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
     S['dun'] = tn('sine', 110, 70, .4, .22)  # a lost starbase lighting up on the map as the Federation falls
+    # the repair drone at work: electric buzzes, servo whirs and crackles
+    for i, f in enumerate((80, 105, 130, 155)):
+        S['rbuzz'+str(i)] = tn('sawtooth', f, f*(.9 if i % 2 else 1.1), .14+.06*i, .05)
+    S['rwhir'] = tn('square', 450, 1300, .18, .018)
+    S['rcrack'] = nz('highpass', 3000, 5000, .07, .07)
     n = int(.47*SR)
     g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
     note = lambda fr: (osc('sawtooth', np.full(n, fr))+osc('square', np.full(n, fr)))*g
@@ -1267,7 +1393,7 @@ class Audio:
                 self.snd['siren'] = self._mk(siren_loop())
             # the spoken warnings, recorded so they play whether or not the computer has a speech system (made by
             # tools/make_voice_lines.py)
-            for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav'), ('vhull', 'voice-hull.wav'),
+            for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav'), ('vhull', 'voice-hull.wav'), ('vrep', 'voice-repaired.wav'),
                          ('vlast', 'voice-lastbase.wav'), ('vfallen', 'voice-fallen.wav')):
                 vr = recording(f)
                 if vr is not None:
@@ -1697,7 +1823,7 @@ class Game:
         k, tot = 0, math.floor(rnd(2, 5))
         while k < tot:
             x, y = math.floor(rnd(2, 6)), math.floor(rnd(2, 6))
-            if SB[y][x]:
+            if any(max(abs(b[0]-x), abs(b[1]-y)) < 2 for b in bs):  # apart, so each has 8 open squares round it
                 continue
             SB[y][x] = True
             bs.append((x, y))
@@ -1710,11 +1836,12 @@ class Game:
         random.shuffle(cd)
         OF = []
         N = self.fleet_n()
-        mk = lambda: [random.choice((0, 0, 1, 1, 2)) for _ in range(math.floor(rnd(2, 5)))]
+        sz = self.fleet_sizes(N)
+        mk = lambda: [random.choice((0, 0, 1, 1, 2)) for _ in range(sz.pop())]
         inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
         ci = 0
         for _ in range(N):
-            if random.random() >= .4 and ci < len(cd) and ci < 5:
+            if random.random() >= .4 and ci < len(cd) and ci < self.MAXF:
                 c = cd[ci]; ci += 1
                 FL[c[1]][c[0]] = mk()
             else:
@@ -1729,7 +1856,7 @@ class Game:
         self.FL, self.SB, self.OF = FL, SB, OF
         fr = [[x, y] for y in range(8) for x in range(8) if not FL[y][x] and not SB[y][x]]
         self.ps = random.choice(fr)
-        self.BASE, self.msgT, self.sbT, self.wpN, self.mvN = None, 0.0, 0.0, 0, 0
+        self.BASE, self.msgT, self.sbT, self.wpN, self.mvN, self.DK = None, 0.0, 0.0, 0, 0, None
         self.dmgAl = self.fuelAl = False
         self.overMsg = 'SHIP DESTROYED'
         self.kills, self.SBlost, self.lossK, self.pwr, self.wflash = 0, [], '', 1.0, 0.0
@@ -1758,55 +1885,133 @@ class Game:
             turn(e, 0, 0, 0)
             self.EN.append(e)
 
+    # Fleet movement, run after every warp. As in the original game, how often a fleet moves depends on its size: 4 or
+    # more ships move on every warp, 3 on every 2nd, 2 or fewer on every 3rd. The fleets gang up on one starbase at a
+    # time, the one with the fewest empty squares round it (the first in the list, if equal): each fleet that moves heads
+    # for the nearest of its empty squares that no other fleet is heading for, and parks once it is next to that
+    # starbase. They work together rather than going round each other: when the way is blocked, the fleets parked round
+    # the starbase slide along the ring to open the square in front of it, or a fleet in the way steps aside; if none
+    # can, it waits. A starbase falls once fleets fill every square around it (check_bases). Fleets waiting off the map come
+    # on only while fewer than MAXF are on it.
+    MAXF = 10
+    RING = ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0))
+
+    def make_room(self, c, fr, b, tg):
+        """Make room in square c for a fleet arriving from square fr. If c is next to the starbase b under attack, the
+        fleets parked round it slide one square along the ring, the shorter way to an empty square; otherwise the fleet
+        in c steps aside into a free neighbouring square, the one nearest the arriving fleet's goal tg (but not back into
+        fr). Returns whether c is now empty."""
+        FL, SB, RING = self.FL, self.SB, self.RING
+        inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
+        dist = lambda a, q: max(abs(a[0]-q[0]), abs(a[1]-q[1]))+math.hypot(a[0]-q[0], a[1]-q[1])*.01
+        i0 = next((i for i, d in enumerate(RING) if (b[0]+d[0], b[1]+d[1]) == tuple(c)), -1)
+        if i0 >= 0:
+            pick = None
+            for dr in (1, -1):
+                for k in range(1, 8):
+                    d = RING[(i0+dr*k) % 8]
+                    x, y = b[0]+d[0], b[1]+d[1]
+                    if not inM(x, y) or SB[y][x]:
+                        break
+                    if not FL[y][x]:
+                        if not pick or k < pick[1]:
+                            pick = (dr, k)
+                        break
+            if not pick:
+                return False
+            dr, k = pick
+            for j in range(k, 0, -1):
+                a, z = RING[(i0+dr*j) % 8], RING[(i0+dr*(j-1)) % 8]
+                FL[b[1]+a[1]][b[0]+a[0]] = FL[b[1]+z[1]][b[0]+z[0]]
+            FL[c[1]][c[0]] = None
+            return True
+        best, bd = None, 1e9
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                x, y = c[0]+dx, c[1]+dy
+                if (not dx and not dy) or not inM(x, y) or FL[y][x] or SB[y][x] or (x, y) == tuple(fr):
+                    continue
+                d = dist((x, y), tg)
+                if d < bd:
+                    bd, best = d, (x, y)
+        if not best:
+            return False
+        FL[best[1]][best[0]] = FL[c[1]][c[0]]
+        FL[c[1]][c[0]] = None
+        return True
+
     def move_fleets(self, kill):
-        FL, SB, OF = self.FL, self.SB, self.OF
+        FL, SB, OF, wp = self.FL, self.SB, self.OF, self.wpN
         bs = [(x, y) for y in range(8) for x in range(8) if SB[y][x]]
         if not bs:
             return
-        lst = [Obj(x=x, y=y, s=FL[y][x], o=None) for y in range(8) for x in range(8) if FL[y][x]]
-        lst += [Obj(x=o.x, y=o.y, s=o.s, o=o) for o in OF]
-        random.shuffle(lst)
         inM = lambda x, y: 0 <= x < 8 and 0 <= y < 8
 
         def occ(x, y):
             if inM(x, y):
                 return bool(FL[y][x] or SB[y][x])
             return any(o.x == x and o.y == y for o in OF)
-        cheb = lambda a, b: max(abs(a[0]-b[0]), abs(a[1]-b[1]))
-        onC = sum(1 for r in FL for c in r if c)  # at most 5 fleets inside the map
+
+        def empty(b):
+            return [(b[0]+dx, b[1]+dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dx or dy) and inM(b[0]+dx, b[1]+dy)
+                    and not SB[b[1]+dy][b[0]+dx] and not FL[b[1]+dy][b[0]+dx]]
+        due = lambda n: n >= 4 or (n == 3 and wp % 2 == 0) or (n <= 2 and wp % 3 == 0)
+        dist = lambda a, b: max(abs(a[0]-b[0]), abs(a[1]-b[1]))+math.hypot(a[0]-b[0], a[1]-b[1])*.01
+        lst = [Obj(x=x, y=y, s=FL[y][x], o=None) for y in range(8) for x in range(8) if FL[y][x]]
+        lst += [Obj(x=o.x, y=o.y, s=o.s, o=o) for o in OF]
+        random.shuffle(lst)
+        onC = sum(1 for r in FL for c in r if c)
+        claimed = set()
         for f in lst:
-            x, y = f.x, f.y
-            if f.o and onC >= 5:
+            if not f.o:  # (a fleet may have been moved to make room for another: find where it is now)
+                at = next(((x, y) for y in range(8) for x in range(8) if FL[y][x] is f.s), None)
+                if not at:
+                    continue
+                f.x, f.y = at
+            order = [b for _, b in sorted(((len(empty(b))*100+i, b) for i, b in enumerate(bs)), key=lambda a: a[0])]
+            focus = order[0]
+            if not f.o and max(abs(focus[0]-f.x), abs(focus[1]-f.y)) == 1:
+                continue  # parked next to the starbase under attack
+            if not due(len(f.s)) or (f.o and onC >= self.MAXF):
                 continue
-            b, bd = bs[0], 99
-            for q in bs:
-                d = cheb(q, (x, y))
-                if d < bd:
-                    bd, b = d, q
-            if bd <= 1:
+            tg = None
+            for b in order:
+                free = [q for q in empty(b) if q not in claimed]
+                if free:
+                    tg = min(free, key=lambda q: dist(q, (f.x, f.y)))
+                    break
+            if not tg:
                 continue
-            best, bsc = None, 99
+            claimed.add(tg)
+            # the step that brings it closest to its square, through other fleets but never a starbase
+            best, bd = None, dist((f.x, f.y), tg)
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
                     if not dx and not dy:
                         continue
-                    nx, ny = x+dx, y+dy
-                    if occ(nx, ny) or (not f.o and not inM(nx, ny)):
+                    nx, ny = f.x+dx, f.y+dy
+                    if (not inM(nx, ny) and occ(nx, ny)) if f.o else not inM(nx, ny):
                         continue
-                    s = cheb(b, (nx, ny))+math.hypot(b[0]-nx, b[1]-ny)*.01
-                    if s < bsc:
-                        bsc, best = s, (nx, ny)
-            if best and cheb(b, best) <= bd:
-                if f.o:
-                    if inM(*best):
-                        FL[best[1]][best[0]] = f.o.s
-                        OF.remove(f.o)
-                        onC += 1
-                    else:
-                        f.o.x, f.o.y = best
+                    if inM(nx, ny) and SB[ny][nx]:
+                        continue
+                    d = dist((nx, ny), tg)
+                    if d < bd-1e-9:
+                        bd, best = d, (nx, ny)
+            if not best:
+                continue
+            # a fleet in that square makes room, or this one waits
+            if inM(*best) and FL[best[1]][best[0]] and not self.make_room(best, (f.x, f.y), focus, tg):
+                continue
+            if f.o:
+                if inM(*best):
+                    FL[best[1]][best[0]] = f.o.s
+                    OF.remove(f.o)
+                    onC += 1
                 else:
-                    FL[y][x] = None
-                    FL[best[1]][best[0]] = f.s
+                    f.o.x, f.o.y = best
+            else:
+                FL[f.y][f.x] = None
+                FL[best[1]][best[0]] = f.s
         self.check_bases(kill)
 
     def check_bases(self, kill):
@@ -1815,16 +2020,17 @@ class Game:
             for bx in range(8):
                 if not SB[by][bx]:
                     continue
-                n = 0
+                # a starbase is destroyed when fleets fill every square around it (unless you are fighting one now)
+                open_ = 0
                 for dy in (-1, 0, 1):
                     for dx in (-1, 0, 1):
                         if not dx and not dy:
                             continue
                         x, y = bx+dx, by+dy
-                        if 0 <= x < 8 and 0 <= y < 8 and FL[y][x]:
-                            n += 1
+                        if 0 <= x < 8 and 0 <= y < 8 and not SB[y][x] and not FL[y][x]:
+                            open_ += 1
                 adjP = max(abs(ps[0]-bx), abs(ps[1]-by)) == 1 and FL[ps[1]][ps[0]]
-                if n >= 2 and kill and not adjP:
+                if not open_ and kill and not adjP:
                     SB[by][bx] = False
                     self.SBlost.append((bx, by))
                     self.sbT = 5
@@ -1957,8 +2163,21 @@ class Game:
                 self.audio.play('pew', vol)
 
     def fleet_n(self):
-        """Enemy fleets at the start of a game, by skill level: 6 at 1-3, 12 at 4-6, 15 at 7-9, 20 at 10."""
-        return 6 if self.skill <= 3 else 12 if self.skill <= 6 else 15 if self.skill <= 9 else 20
+        """Enemy fleets at the start of a game, by skill level: 12 at 1-6 (enough to surround a starbase), 15 at 7-9, 20 at 10."""
+        return 12 if self.skill <= 6 else 15 if self.skill <= 9 else 20
+
+    def share4(self):
+        """The share of the fleets that have 4 ships, by skill level: a third at 1-3, half at 4, rising evenly to three
+        quarters at 8 and above."""
+        s = self.skill
+        return 1/3 if s <= 3 else .75 if s >= 8 else .5+(s-4)*.0625
+
+    def fleet_sizes(self, n):
+        """How many ships each of n fleets has, shuffled: the 4-ship share above, the rest split evenly between 2 and 3."""
+        n4 = round(n*self.share4())
+        s = [4 if i < n4 else 3 if (i-n4) % 2 else 2 for i in range(n)]
+        random.shuffle(s)
+        return s
 
     def sk_f(self):
         """The skill level makes enemies tougher in small, even steps: 0 at skill 1, 1 at skill 10. Hits to destroy go
@@ -2057,9 +2276,7 @@ class Game:
                 self.st = 'play'
                 self.EN, self.LS, self.EM, self.PT = [], [], [], []
                 self.wpN += 1
-                if self.wpN % 2 == 0:
-                    self.mvN += 1
-                    self.move_fleets(self.mvN > 2)
+                self.move_fleets(self.wpN >= 6)
                 if not any(any(r) for r in self.SB):
                     self.lose('ALL STARBASES DESTROYED')
                     return
@@ -2070,6 +2287,8 @@ class Game:
                 if self.SB[self.ps[1]][self.ps[0]]:
                     self.mk_base()
             return
+        if self.dk_lock():
+            nx = ny = 0
         turn(cam, nx*1.5*dt, -ny*1.3*dt, 0)
         sp = self.th*100 if self.fuel > 0 else 0
         cam.p = ad(cam.p, cam.f, sp*dt)
@@ -2078,9 +2297,9 @@ class Game:
         self.cool -= dt
         if gs:
             u, d = gs[2], gs[3]
-            if u and not self.jU:
+            if u and not self.jU and not self.dk_lock():
                 self.th = min(10, self.th+1)
-            if d and not self.jD:
+            if d and not self.jD and not self.dk_lock():
                 self.th = max(0, self.th-1)
             self.jU, self.jD = u, d
         firing = ((self.mode == 'mouse' and self.mdown and self.mx < VW) or self.KD.get('space')
@@ -2152,13 +2371,15 @@ class Game:
         if B:
             B.ang += .5*dt
             bd = vlen(sub(B.p, cam.p))
-            if bd < 100 and not B.inn:
+            if not self.DK and bd <= 100 and self.th == 0 and not B.inn:
                 B.inn = True
-                self.fuel, self.dmg = 100.0, 0.0
-                self.msg, self.msgT = 'Fuel tanks are full. Damage has been repaired.', 4
-                self.audio.play('dock')
-            elif bd > 160:
+                self.DK = Obj(ph='out', t=0.0, nB=0.0, nS=0.0, a=tuple(B.p),
+                              e=Obj(dr=True, p=tuple(B.p), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1), gI=1.0, gk=1.0))
+                self.msg, self.msgT = 'Docking. A repair drone is on its way.', 3
+            elif bd > 160 and not self.DK:
                 B.inn = False
+        if self.DK:
+            self.dk_update(dt)
         self.msgT -= dt
         t = now()
         # Spoken warnings, on every 5th repeat of their alarm sound, in the quiet just after it: the damage alarm loops
@@ -2202,7 +2423,7 @@ class Game:
         elif sector_cleared:
             self.FL[self.ps[1]][self.ps[0]] = None
             self.score += 250
-            self.check_bases(self.mvN > 2)
+            self.check_bases(self.wpN >= 6)
             if not any(any(r) for r in self.SB):
                 self.lose('ALL STARBASES DESTROYED')
                 return
@@ -2274,6 +2495,7 @@ class Game:
 
     def lose(self, msg=None):
         self.st = 'over'
+        self.DK = None
         if msg:
             self.overMsg = msg
         self.lossK = 'bases' if msg else 'ship'
@@ -2290,6 +2512,87 @@ class Game:
         else:
             self.lossV = mul(cam.f, self.th*100)
         self.audio.play_music('loss')
+
+    # Docking: stop (speed 0) within 100 units of a starbase and its repair drone flies out to you (2.6 s), works on the
+    # ship with a run of buzzes, whirs and crackles and sparks at its claws (3.6 s), then fuel is back to 100% and damage
+    # to 0, the voice announces it, and the drone flies home (2.6 s). From the drone's launch to the announcement you
+    # can't steer, change speed or warp.
+    DK = None
+
+    def dk_lock(self):
+        return bool(self.DK) and self.DK.ph != 'back'
+
+    def dk_update(self, dt):
+        D, cam, B = self.DK, self.cam, self.BASE
+        if not B:
+            self.DK = None
+            return
+        e, s = D.e, DRM.s
+        D.t += dt
+        D.T = getattr(D, 'T', 0.0)+dt
+        hover = ad(ad(ad(cam.p, cam.f, 36), cam.u, -2+math.sin(D.t*2.2)*.6), cam.r, math.sin(D.t*1.3)*.5)
+
+        def ez(x):
+            x = cl(x, 0, 1)
+            return x*x*(3-2*x)
+
+        def face(to):
+            e.f = nm(sub(to, e.p))
+            e.u = nm(ad(cam.u, e.f, -dot(cam.u, e.f)))
+            e.r = cr(e.u, e.f)
+        if D.ph == 'out':
+            e.p = ad(D.a, sub(hover, D.a), ez(D.t/2.6))
+            face(cam.p)
+            if D.t >= 2.6:
+                D.ph, D.t = 'work', 0.0
+        elif D.ph == 'work':
+            e.p = hover
+            face(cam.p)
+            # sparks from the drill and the saw, and the welding torch's blue flashes
+            W = lambda q: ad(ad(ad(e.p, e.r, q[0]*s), e.u, q[1]*s), e.f, q[2]*s)
+            T = D.arms[1] if getattr(D, 'arms', None) else {}
+            if D.t > .6:
+                if 'drill' in T and random.random() < dt*25:
+                    for _ in range(2):
+                        self.PT.append(Obj(k='s', p=W(T['drill']), v=rv(rnd(8, 25)), l=rnd(.1, .25), L=.25))
+                if 'saw' in T and random.random() < dt*40:
+                    for _ in range(3):
+                        self.PT.append(Obj(k='s', p=W(T['saw']), v=ad(rv(rnd(8, 20)), e.u, -rnd(15, 35)), l=rnd(.15, .35), L=.35))
+                if 'torch' in T and random.random() < dt*20:
+                    q = W(T['torch'])
+                    self.PT.append(Obj(k='g', p=q, v=(0, 0, 0), l=.1, L=.1, s=.45, c=(150, 200, 255)))
+                    self.PT.append(Obj(k='s', p=q, v=rv(rnd(6, 18)), l=rnd(.08, .2), L=.2))
+            if D.t >= D.nB:  # the repair noises
+                D.nB = D.t+rnd(.1, .32)
+                r = random.random()
+                self.audio.play('rbuzz'+str(random.randrange(4)) if r < .55 else 'rwhir' if r < .8 else 'rcrack')
+            if D.t >= 3.6:
+                self.fuel, self.dmg = 100.0, 0.0
+                self.msg, self.msgT = 'Fuel tanks full. Damage has been repaired.', 4
+                self.audio.play('dock')
+                self.audio.voice('vrep', self.msg)
+                D.ph, D.t, D.a = 'back', 0.0, tuple(e.p)
+        else:
+            e.p = ad(D.a, sub(B.p, D.a), ez(D.t/2.6))
+            face(B.p)
+            if D.t >= 2.6:
+                self.DK = None
+                return
+        # the arms: folded in flight, unfolding as the work starts and folding again as the drone leaves
+        D.arms = drone_arms(D.T, ez(D.t/.6) if D.ph == 'work' else 1-ez(D.t/.5) if D.ph == 'back' else 0.0)
+
+    def drone_lamp(self, surf, e):
+        """The drone's blue lens glows, flickering while it works."""
+        s = DRM.s
+        x, y, z = self.pr(ad(e.p, e.f, 1.0*s))
+        if z < 5:
+            return
+        a = .55+.4*random.random() if (self.DK and self.DK.ph == 'work') else .6
+        R = min(200, .4*s*F/z)
+        n = max(2, int(2*R))
+        spr = pygame.transform.smoothscale(halo_tex(), (n, n))
+        spr.fill((int(150*a), int(215*a), int(250*a)), special_flags=pygame.BLEND_RGB_MULT)
+        surf.blit(spr, (int(x-R), int(y-R)), special_flags=pygame.BLEND_RGB_ADD)
 
     def loss_ready(self):
         return now() >= self.lossAt+9
@@ -2445,7 +2748,7 @@ class Game:
         return (CX+dot(d, c.r)/zz*F, CY-dot(d, c.u)/zz*F, z)
 
     def draw_ship(self, surf, e):
-        M = SBM if getattr(e, 'b', False) else TY[e.t].m
+        M = getattr(e, 'M', None) or (SBM if getattr(e, 'b', False) else DRM if getattr(e, 'dr', False) else TY[e.t].m)
         V = M.V
         if getattr(e, 'b', False):
             ca, sa = math.cos(e.ang), math.sin(e.ang)
@@ -2662,12 +2965,17 @@ class Game:
                 pygame.draw.line(v, c, (x[i], y[i]), (x2[i], y2[i]), w)
             else:
                 v.fill(c, (int(x[i]), int(y[i]), w, w))
-        sh = sorted(((dot(sub(e.p, cam.p), cam.f), e) for e in self.EN), key=lambda a: -a[0])
+        ships = self.EN+[self.DK.e] if self.DK else self.EN
+        sh = sorted(((dot(sub(e.p, cam.p), cam.f), e) for e in ships), key=lambda a: -a[0])
         if self.BASE and dot(sub(self.BASE.p, cam.p), cam.f) > 20:
             self.draw_ship(v, self.BASE)
         for zz, e in sh:
             if zz > 20:
                 self.draw_ship(v, e)
+                if getattr(e, 'dr', False):
+                    if self.DK and getattr(self.DK, 'arms', None):
+                        self.draw_ship(v, Obj(M=self.DK.arms[0], p=e.p, r=e.r, u=e.u, f=e.f))
+                    self.drone_lamp(v, e)
         if self.BASE:
             Pb = self.pr(self.BASE.p)
             if Pb[2] > 20:
@@ -3326,8 +3634,8 @@ class Game:
         pygame.draw.rect(s, (42, 51, 80), (1059, 736, 132, 132), 1)
         self.ht_views.append(Obj(rect=pygame.Rect(1060, 737, 130, 130), M=SBM, yaw=.9+3*1.3, pitch=.35, spin=0.0, base=True, drag=None, k=None))
         y = 742
-        for lab, rest in (('Dock:', ' fly within 100 units to refuel and repair.'), ('Lasers are off', ' in starbase sectors.'),
-                          ('Danger:', ' 2 enemy fleets next to a base destroy it. Fleets move every second warp.')):
+        for lab, rest in (('Dock:', ' stop within 100 units; the drone refuels and repairs you.'), ('Lasers are off', ' in starbase sectors.'),
+                          ('Danger:', ' fleets in all 8 sectors round a base destroy it. Big fleets move more often.')):
             pygame.draw.circle(s, (232, 236, 255), (1209, y+9), 2)
             y = rich([(lab, '#ffd34a'), (rest, '#e8ecff')], 1219, y, 336)+5
         self.ht_bg = s
@@ -3430,7 +3738,7 @@ class Game:
         self.EN, self.LS, self.EM, self.PT, self.BASE = [], [], [], [], None
         self.dmgAl = self.fuelAl = False
         self.msgT = self.sbT = self.rsh = self.flash = self.shake = 0
-        self.lossK, self.pwr, self.wflash = '', 1.0, 0.0
+        self.lossK, self.pwr, self.wflash, self.DK = '', 1.0, 0.0, None
         self.st = 'title'
 
     def set_paused(self, p):
@@ -3466,13 +3774,13 @@ class Game:
                         self.mdown = False
             return
         x, y = math.floor((mx-1206)/46), math.floor((my-40)/46)
-        if 0 <= x < 8 and 0 <= y < 8 and not self.paused and self.st == 'play' and (x != self.ps[0] or y != self.ps[1]):
+        if 0 <= x < 8 and 0 <= y < 8 and not self.paused and self.st == 'play' and not self.dk_lock() and (x != self.ps[0] or y != self.ps[1]):
             c = self.wc(x, y)
             if self.fuel >= c:
                 self.fuel -= c
                 self.st, self.wt, self.wd = 'warp', 8.0, [x, y]
                 self.bgSw = False
-                self.BASE, self.EN, self.EM, self.LS, self.tgt = None, [], [], [], None
+                self.BASE, self.EN, self.EM, self.LS, self.tgt, self.DK = None, [], [], [], None, None
                 self.audio.play('warp')
             else:
                 self.msg, self.msgT = 'Not enough fuel to warp there ('+str(c)+'% needed).', 2.5
@@ -3528,10 +3836,12 @@ class Game:
         if self.mode != 'touch' or self.st != 'play' or self.paused:
             return
         if 1085 <= x <= 1161 and 360 <= y <= 440:
-            self.th = min(10, self.th+1)
+            if not self.dk_lock():
+                self.th = min(10, self.th+1)
             return
         if 1085 <= x <= 1161 and 450 <= y <= 530:
-            self.th = max(0, self.th-1)
+            if not self.dk_lock():
+                self.th = max(0, self.th-1)
             return
         if self.tid is None:
             self.tid, self.tst = fid, [x, y]
@@ -3562,9 +3872,11 @@ class Game:
         if self.st in ('win', 'over') and k in (pygame.K_w, pygame.K_s, pygame.K_p):
             pass  # the ship is no longer under your control
         elif k == pygame.K_w:
-            self.th = min(10, self.th+1)
+            if not self.dk_lock():
+                self.th = min(10, self.th+1)
         elif k == pygame.K_s:
-            self.th = max(0, self.th-1)
+            if not self.dk_lock():
+                self.th = max(0, self.th-1)
         elif k == pygame.K_p:
             self.set_paused(not self.paused)
         elif k == pygame.K_SPACE:
