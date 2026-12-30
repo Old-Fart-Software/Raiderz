@@ -1,13 +1,15 @@
 """Fleet movement, starbase destruction and docking in the Python version (no desktop or audio needed):
 fleets move by size (4 or more ships every warp, 3 every 2nd, 2 every 3rd), gang up on a starbase and park next to it;
 a starbase falls only when every square round it holds a fleet; at most 10 fleets are on the map; and docking needs a
-full stop within 100 units, after which the repair drone flies out, the controls lock, and fuel and damage are
-restored with the announcement."""
+full stop within 200 units, after which a chime and an announcement, the hangar door opening, the repair drone flying
+out of it and back in, fuel and damage restored with an announcement, and a last chime and announcement all come in
+order, with the controls locked from the first chime to the last word."""
 import os
 os.environ['SDL_VIDEODRIVER'] = 'dummy'
 os.environ['SDL_AUDIODRIVER'] = 'dummy'
 os.environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'
 
+import math
 import unittest
 
 import pygame
@@ -140,7 +142,8 @@ class DockingTests(unittest.TestCase):
         g = self.g = r.Game(self.screen, _Recorder())
         g.new_game()
         g.EN, g.FL[g.ps[1]][g.ps[0]] = [], None
-        g.BASE = r.Obj(b=True, p=r.ad(g.cam.p, g.cam.f, 90), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, -1), ang=0.0, inn=False)
+        g.BASE = r.Obj(b=True, p=r.ad(g.cam.p, g.cam.f, 190), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, -1), ang=0.0, inn=False, dn=7)
+        r.turn(g.BASE, .6, .2, 0)
         g.fuel, g.dmg = 30.0, 60.0
 
     def tearDown(self):
@@ -159,26 +162,72 @@ class DockingTests(unittest.TestCase):
         self.assertIsNone(g.DK)
         self.assertEqual(g.fuel < 31, True)
 
+    def test_drone_work_spots_by_damage(self):
+        for d, n in ((0, 1), (24, 1), (25, 4), (49, 4), (50, 6), (74, 6), (75, 9), (100, 9)):
+            L = r.dk_spots(d)
+            self.assertEqual(len(L), n, d)
+            self.assertEqual(L[0], r.DKMID)
+            for a, b in zip(L, L[1:]):
+                self.assertNotEqual(a, b)
+            low = [p for p in L[1::2]]  # every other spot is low, with the drone's lower arms below the window
+            self.assertTrue(all(p[1] < -10 for p in low))
+
+    def test_no_docking_out_of_range(self):
+        g = self.g
+        g.th = 0
+        g.BASE.p = r.ad(g.cam.p, g.cam.f, 230)
+        self.run_for(.2)
+        self.assertIsNone(g.DK)
+
     def test_docking_with_the_repair_drone(self):
         g = self.g
         g.th = 0
         self.run_for(.1)
-        self.assertEqual(g.DK.ph, 'out')
+        D = g.DK
+        self.assertEqual((D.ph, g.audio.played.count('bell')), ('bell', 1))
         f0 = g.cam.f
-        g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))  # no speeding off while it works
+        self.run_for(1.3)
+        self.assertEqual(g.audio.spoken, ['vdock'])
+        seen, door, lock, facing, fd, spots = [], {}, [], [], [], set()
+        g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))  # no speeding off
         g.mode, g.mx, g.my = 'mouse', r.VW-10, 10                       # nor steering
-        self.run_for(3)
-        self.assertEqual((g.DK.ph, g.th, g.cam.f), ('work', 0, f0))
+        for _ in range(60*90):
+            self.clock[0] += 1/60
+            g.frame(1/60)
+            if not g.DK:
+                break
+            D = g.DK
+            if not seen or seen[-1] != D.ph:
+                seen.append(D.ph)
+                door[D.ph] = D.dO
+            lock.append(g.dk_lock())
+            if D.ph == 'turn':
+                facing.append(D.e.f)
+            if D.ph == 'work':
+                fd.append((g.fuel, g.dmg))
+                spots.add(D.si)
+        self.assertIsNone(g.DK)
+        self.assertEqual(seen, ['bell', 'open', 'emerge', 'out', 'work', 'wait', 'turn', 'back', 'enter', 'close', 'bell2'])
+        # 60% damage: it works in the middle and then 5 more places, and fuel and damage come back as it goes
+        self.assertEqual(spots, set(range(6)))
+        self.assertEqual(fd[0], (30, 60))
+        self.assertTrue(all(b[0] >= a[0] and b[1] <= a[1] for a, b in zip(fd, fd[1:])))
+        self.assertTrue(30 < fd[len(fd)//2][0] < 100 and 0 < fd[len(fd)//2][1] < 60)
+        self.assertEqual(door['emerge'], 1.0)   # the door opens before the drone comes out
+        self.assertEqual(door['work'], 0.0)     # and is shut while it works
+        self.assertEqual(door['enter'], 1.0)    # and open again for it to go home
+        self.assertTrue(all(lock))
+        self.assertEqual((g.th, g.cam.f), (0, f0))
+        self.assertEqual((g.fuel, g.dmg), (100, 0))
+        self.assertEqual(g.audio.spoken, ['vdock', 'vrep', 'vdepart'])
+        self.assertEqual(g.audio.played.count('bell'), 2)
         self.assertTrue(any(k.startswith('rbuzz') or k in ('rwhir', 'rcrack') for k in g.audio.played))
-        self.assertEqual((round(g.fuel), round(g.dmg)), (30, 60))
-        self.run_for(3.3)
-        self.assertEqual((g.DK.ph, g.fuel, g.dmg), ('back', 100, 0))
-        self.assertEqual(g.audio.spoken, ['vrep'])
+        # it turns round slowly: no big jump from one frame to the next, but a big turn overall
+        steps = [math.acos(max(-1, min(1, r.dot(a, b)))) for a, b in zip(facing, facing[1:])]
+        self.assertLess(max(steps), .05)
+        self.assertGreater(math.acos(max(-1, min(1, r.dot(facing[0], facing[-1])))), 1.5)
         g.key_down(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))  # free to fly again
         self.assertEqual(g.th, 1)
-        self.run_for(3)
-        self.assertIsNone(g.DK)
-
 
 if __name__ == '__main__':
     unittest.main()

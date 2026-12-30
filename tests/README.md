@@ -73,6 +73,8 @@ Before the fix, the kill-count cases reproduced **3 instead of 2** in Python and
 
 The updated durability checks passed on all four engines: **7 Python tests**, **7 browser JavaScript tests**, **38 iPhone model/regression tests on the simulator**, and **31 Android JVM tests**. The Android debug build and lint also passed, with zero lint errors and the existing fixed-orientation warning. Each durability test checks all three ship types using freshly spawned, configured health; counter-only cases continue to use controlled health for their individual edge conditions.
 
+`test_sounds.py` checks that every synthesized sound in the Python version renders, and that its sound system (on SDL's dummy audio driver, so no sound card is needed) prepares them all along with the recorded voices, the docking chime and the music. One broken sound stops all the rest from being prepared and leaves the game silent, so this test catches that.
+
 `test_fleets_and_docking.py` checks the Python version only:
 
 - Fleets move by size: 4 ships on every warp, 3 on every 2nd, 2 on every 3rd. They park next to a starbase.
@@ -81,4 +83,4 @@ The updated durability checks passed on all four engines: **7 Python tests**, **
 - A blocked fleet gets room instead of going round: fleets parked around a starbase slide along to open a square for it.
 - Starbases start at least two squares apart.
 - The share of 4-ship fleets goes from a third at skill 1 to 3, to half at 4, to three quarters at 8 and above.
-- Docking doesn't start while the ship is moving. Once you stop, the repair drone flies out, steering and speed stay locked while it works and its repair noises play, then fuel and damage are restored with the spoken announcement and you're free to fly while the drone heads home.
+- Docking doesn't start while the ship is moving or more than 200 units from the starbase. Once you stop within 200, the whole sequence runs in order: a chime and "Docking maneuver complete...", the hangar door opening, the drone coming out (the door shut while it works), the repair noises, the drone working at 6 places round the window for 60% damage with fuel and damage coming back as it goes (and 1, 4, 6 or 9 places for each band of damage), fuel and damage restored with "Fuel tanks full...", a slow turn (no sudden jump), the door open again for the drone to go in, a second chime and "It is now safe to depart.". Steering and speed stay locked the whole time and work again afterwards.

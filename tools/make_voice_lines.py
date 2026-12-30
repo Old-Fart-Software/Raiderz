@@ -7,7 +7,9 @@ voice-starbase.wav  "A Starbase has been destroyed." in a male voice
 voice-hull.wav      "Hull integrity lost. Ship destroyed." in the lower female voice (your ship is destroyed)
 voice-lastbase.wav  "The last Starbase has been destroyed." in the male voice (the last starbase is lost)
 voice-fallen.wav    "The Federation has fallen." in the male voice, a little lower (straight after it)
-voice-repaired.wav  "Fuel tanks full. Damage has been repaired." in the female voice (when docking is done)
+voice-repaired.wav  "Fuel tanks full. Damage has been repaired." in the female voice (when the repair drone is done)
+voice-dockready.wav "Docking maneuver complete. Prepare to accept repair drone." in the female voice (docking starts)
+voice-depart.wav    "It is now safe to depart." in the female voice (docking ends)
 
 The games play these recordings, so the warnings speak on every computer, whether or not it has a speech system
 switched on. Needs NumPy and the espeakng_loader package (pip install espeakng_loader), which carries eSpeak NG itself.
@@ -29,7 +31,9 @@ LINES = (('voice-fuel.wav', 'Fuel status critical!', 'en-us+f3', 62),
          ('voice-hull.wav', 'Hull integrity lost. Ship destroyed.', 'en-us+f3', 30),
          ('voice-lastbase.wav', 'The last Starbase has been destroyed.', 'en-us+m3', 38),
          ('voice-fallen.wav', 'The Federation has fallen.', 'en-us+m3', 30),
-         ('voice-repaired.wav', 'Fuel tanks full. Damage has been repaired.', 'en-us+f3', 62))
+         ('voice-repaired.wav', 'Fuel tanks full. Damage has been repaired.', 'en-us+f3', 62),
+         ('voice-dockready.wav', 'Docking maneuver complete. Prepare to accept repair drone.', 'en-us+f3', 62),
+         ('voice-depart.wav', 'It is now safe to depart.', 'en-us+f3', 62))
 RATE_WPM = 150
 
 lib = ctypes.cdll.LoadLibrary(espeakng_loader.get_library_path())
