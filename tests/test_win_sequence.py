@@ -199,8 +199,10 @@ class WinSequenceTests(unittest.TestCase):
         g.SB[2][2] = True
         g.SBlost = [(5, 5), (1, 6)]
         g.FL = [[None]*8 for _ in range(8)]
-        for x, y in ((1, 1), (3, 1), (2, 3)):  # three fleets round the last starbase, and the player not next to it
-            g.FL[y][x] = [0]
+        for y in (1, 2, 3):  # fleets in all 8 squares round the last starbase, and the player not next to it
+            for x in (1, 2, 3):
+                if (x, y) != (2, 2):
+                    g.FL[y][x] = [0]
         g.ps = [7, 7]
         g.check_bases(True)
         g.FL[7][7] = [0]  # and the player's sector just cleared

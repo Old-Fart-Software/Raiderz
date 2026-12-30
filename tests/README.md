@@ -23,7 +23,7 @@ An additional test in each engine spawns all three ship types with their actual 
 
 ## Enemy speed and the How To Play screen
 
-`test_enemy_motion.py` checks the Python version only. It flies each ship type in a straight line at skill levels 1, 5 and 10 and checks its speed: Hawk 4 to 9, Raider 5 to 10 or Striker 7 to 12 from skill 1 to 10, in even steps, at 100 units a second per step (the steps of the player's speed dial). It also starts games at several skill levels and checks the number of enemy fleets, on the map and still off it: 6 at skill 1-3, 12 at 4-6, 15 at 7-9 and 20 at 10. And it opens the How To Play screen, whose cockpit picture draws enemy ships without their in-flight state.
+`test_enemy_motion.py` checks the Python version only. It flies each ship type in a straight line at skill levels 1, 5 and 10 and checks its speed: Hawk 4 to 9, Raider 5 to 10 or Striker 7 to 12 from skill 1 to 10, in even steps, at 100 units a second per step (the steps of the player's speed dial). It also starts games at several skill levels and checks the number of enemy fleets, on the map and still off it: 12 at skill 1-6, 15 at 7-9 and 20 at 10. And it opens the How To Play screen, whose cockpit picture draws enemy ships without their in-flight state.
 
 `test_win_sequence.py` also checks the Python version only. It destroys the last enemy and checks the victory sequence: the victory music and summary wait until the last explosion has burned out, and start then; the summary appears a line at a time, 2 seconds apart, each line with one explosion sound; the ship keeps coasting while steering, speed keys and pausing do nothing; and clicking or pressing Space to continue works only once the whole summary is up. It also checks that the opening screen, after a game, puts the background picture straight ahead and drifts the ship forward at speed 3 without steering. And it checks the two loss sequences: losing, whether the ship is destroyed or the last starbase is lost, starts the loss music; when the ship is destroyed the wreck tumbles out of your control, any enemies left keep flying round it without firing, the voice speaks once, and the summary appears a line at a time, 2 seconds apart, each with a far-off explosion; when the last starbase is lost the ordinary starbase alarm is left out, the lost starbases light up on the map one by one, each with a low tone, the ship powers down to a stop, and the two voices speak in turn; and after either, clicking or pressing Space to continue works only once the whole summary is up.
 
@@ -72,3 +72,13 @@ Before the fix, the kill-count cases reproduced **3 instead of 2** in Python and
 ## Durability validation — December 14, 2026
 
 The updated durability checks passed on all four engines: **7 Python tests**, **7 browser JavaScript tests**, **38 iPhone model/regression tests on the simulator**, and **31 Android JVM tests**. The Android debug build and lint also passed, with zero lint errors and the existing fixed-orientation warning. Each durability test checks all three ship types using freshly spawned, configured health; counter-only cases continue to use controlled health for their individual edge conditions.
+
+`test_fleets_and_docking.py` checks the Python version only:
+
+- Fleets move by size: 4 ships on every warp, 3 on every 2nd, 2 on every 3rd. They park next to a starbase.
+- A starbase falls only when fleets fill all 8 squares around it.
+- No more than 10 fleets are on the map, and they do surround a starbase.
+- A blocked fleet gets room instead of going round: fleets parked around a starbase slide along to open a square for it.
+- Starbases start at least two squares apart.
+- The share of 4-ship fleets goes from a third at skill 1 to 3, to half at 4, to three quarters at 8 and above.
+- Docking doesn't start while the ship is moving. Once you stop, the repair drone flies out, steering and speed stay locked while it works and its repair noises play, then fuel and damage are restored with the spoken announcement and you're free to fly while the drone heads home.
