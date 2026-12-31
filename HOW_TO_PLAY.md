@@ -165,12 +165,15 @@ Starbases are your only way to refuel and repair, and losing all of them loses t
 
 1. Warp to a sector with a yellow circle on the map.
 2. Find the station: a slowly rotating double ring, marked by a yellow circle in the view and on the radars. The panel shows its distance.
-3. Fly within 100 units of its center and **come to a full stop** (speed 0). Docking doesn't start while you're still moving.
-4. "Docking. A repair drone is on its way." appears, and the starbase's repair drone flies out to your ship. It's a small six-sided yellow pod with six jointed arms folded along its sides: a power drill, a circular saw, two hands, a welding torch and a claw.
-5. It hovers in front of you, unfolds its arms and works on the ship: the arms reach and sway, the drill and saw spin and throw sparks, the torch flashes blue, the fingers flex and the claw grips, with a run of buzzes and whirs. While the drone is on its way and working, you can't steer, change speed or warp.
-6. Fuel fills to 100% and damage drops to 0. A rising tone plays, the message "Fuel tanks full. Damage has been repaired." appears and a voice says it. You're free to fly again, and the drone heads home.
+3. Fly within 200 units of its center and **come to a full stop** (speed 0). Docking doesn't start while you're still moving.
+4. A chime rings (dong-ding), and a voice says "Docking maneuver complete. Prepare to accept repair drone."
+5. A round iris door in the end of the station's hangar pod, on the side facing you, spirals open, and as the opening widens you see into the lit drone bay behind it, with the drone waiting inside. The repair drone flies out, and the door shuts behind it. The drone is a small six-sided grey pod with a hazard-striped band at the back, a blue sensor lens in front, red and green running lights, hatches and vents, and six jointed arms folded along its sides: a power drill, a circular saw, two hands, a welding torch and a claw. Each side carries a plate reading REPAIR DRONE in blocky 1970s computer lettering, with the drone's number (1 to 12, a different one at each starbase) in white on black.
+6. It flies up to you, unfolds its arms and works on the ship: the arms reach and sway, the drill and saw spin and throw sparks, the torch flashes blue, the fingers flex and the claw grips, with a run of buzzes and whirs. It starts in the middle of your window, then glides from place to place round the very edges of it to work on different parts of the ship: along the bottom, then out at the far left or right, a top corner or the top, and so on, taking turns. At each place it leans its arms out past the edge of the window, so it looks like it's working on several things at once. How many times it moves depends on your damage when you docked: 3 times from 25% damage, 5 times from 50%, 8 times from 75% (below 25% it stays in the middle). Fuel and damage come back a little at a time as it goes.
+7. Fuel fills to 100% and damage drops to 0. A rising tone plays, and the message "Fuel tanks full. Damage has been repaired." appears and a voice says it.
+8. The drone folds its arms, turns slowly round, and the hangar door opens again. The drone flies home, lines up with the door and goes back into its bay, and the door shuts.
+9. A second chime, and "It is now safe to depart." You're free to fly again.
 
-The whole visit takes about 6 seconds. To dock again, fly more than 160 units away, then come back. Your lasers are offline while you are in a starbase sector.
+From the first chime to "It is now safe to depart." (about 35 seconds with light damage, up to about a minute with heavy damage) you can't steer, change speed or warp. To dock again, fly more than 260 units away, then come back. Your lasers are offline while you are in a starbase sector.
 
 **How the enemy destroys starbases**
 
@@ -209,7 +212,7 @@ You score 100 points for each Hawk, 200 for each Raider and 300 for each Striker
 
 - Watch the map before you warp. When fleets are closing in around a starbase, breaking just one of them out of the ring saves it.
 - Hunt the big fleets first: a 4-ship fleet moves on every warp, while a 2-ship fleet moves only on every third.
-- Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%. Clear the starbase's sector of enemies first, since you can't move while the drone works.
+- Keep enough fuel to reach a starbase. Docking also repairs all damage, so it is worth a trip when you are above 50%. Clear the starbase's sector of enemies first, since you can't move while docking.
 - Take Strikers seriously. Four of their missiles will destroy you, and they take 3 laser hits at skill level 1, rising to 18 at skill level 10.
 - Use the radars. A dot on the rear radar means something is behind you; turn to face it before it lines up a shot.
 - Lead moving targets, since your laser shots keep their original path.

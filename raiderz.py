@@ -320,6 +320,47 @@ def d_square(M, k, u, v, h, c=DPB):
     d_hatch(M, k, u-h/lu, v-h/lv, u+h/lu, v+h/lv, c)
 
 
+# A blocky 1970s-computer-style alphabet, an original design: each glyph is rectangles (x0, y0, x1, y1) on a 5 x 7 grid
+# (y up), with heavy two-unit strokes and notched corners. d_text paints a string of them on a face as filled shapes.
+BLK = {'R': [(0, 0, 2, 7), (2, 6, 4.2, 7), (4, 3.6, 5, 6.4), (2, 3, 4.2, 4), (3.2, 0, 5, 3)],
+       'E': [(0, 0, 2, 7), (2, 6, 5, 7), (2, 3, 4, 4), (2, 0, 5, 1)],
+       'P': [(0, 0, 2, 7), (2, 6, 4.2, 7), (4, 3.6, 5, 6.4), (2, 3, 4.2, 4)],
+       'A': [(0, 0, 1, 7), (1, 6, 3, 7), (3, 0, 5, 7), (1, 3, 3, 4)],
+       'I': [(1.5, 0, 3.5, 7), (.5, 6, 4.5, 7), (.5, 0, 4.5, 1)],
+       'D': [(0, 0, 2, 7), (2, 6, 4, 7), (2, 0, 4, 1), (4, 1, 5, 6)],
+       'O': [(0, 1, 2, 6), (1, 6, 4, 7), (1, 0, 4, 1), (4, 1, 5, 6)],
+       'N': [(0, 0, 2, 7), (4, 0, 5, 7), (2, 4.6, 2.8, 6.2), (2.7, 3.2, 3.5, 4.8), (3.4, 1.6, 4.1, 3.4)],
+       '0': [(0, 1, 1, 6), (1, 6, 4, 7), (1, 0, 4, 1), (3, 1, 5, 6)], '1': [(2, 0, 4, 7), (1, 6, 2, 7)],
+       '2': [(0, 6, 4, 7), (4, 4, 5, 6), (0, 3, 4, 4), (0, 0, 2, 3), (2, 0, 5, 1)],
+       '3': [(0, 6, 4, 7), (1, 3, 4, 4), (0, 0, 4, 1), (3, 1, 5, 6)], '4': [(0, 4, 1, 7), (0, 3, 3, 4), (3, 0, 5, 7)],
+       '5': [(0, 6, 5, 7), (0, 3, 1, 6), (0, 3, 3, 4), (3, 1, 5, 4), (0, 0, 4, 1)],
+       '6': [(0, 1, 2, 6), (1, 6, 5, 7), (2, 3, 4, 4), (4, 1, 5, 3), (1, 0, 4, 1)], '7': [(0, 6, 5, 7), (3, 0, 5, 6)],
+       '8': [(1, 6, 4, 7), (0, 4, 1, 6), (4, 4, 5, 6), (1, 3, 4, 4), (0, 1, 2, 3), (4, 1, 5, 3), (1, 0, 4, 1)],
+       '9': [(1, 6, 4, 7), (0, 4, 1, 6), (0, 3, 3, 4), (3, 1, 5, 6), (1, 0, 4, 1)]}
+
+
+def d_fill(M, k, q, c):
+    """A filled shape on face k, corners in face coordinates [(u, v), ...]."""
+    M.d.setdefault(k, []).append(('q', q, c))
+
+
+def d_quad(M, k, L, x0, y0, x1, y1, c):
+    """A rectangle given in a frame laid on the face: L maps (x, y) in model units to face coordinates."""
+    d_fill(M, k, [L(x0, y0), L(x1, y0), L(x1, y1), L(x0, y1)], c)
+
+
+def d_text(M, k, L, s, x, y, h, c):
+    kk = h/7
+    for ch in s:
+        for a, b, cc, d in BLK.get(ch, ()):
+            d_quad(M, k, L, x+a*kk, y+b*kk, x+cc*kk, y+d*kk, c)
+        x += 6.2*kk
+
+
+def txt_w(s, h):
+    return h/7*(6.2*len(s)-1.2)
+
+
 def d_burn(M, k, u, v, w):
     """A laser burn: a scorched halo, a black core and a few splash streaks (very short wide lines draw as dots)."""
     lu, lv = f_size(M, k)
@@ -505,6 +546,10 @@ def draw_deco(surf, dk, ii, X, Y, sh, k, fc, vs):
     def at(u, v):
         return (X[a]*(1-u)*(1-v)+X[b]*u*(1-v)+X[c]*u*v+X[d]*(1-u)*v, Y[a]*(1-u)*(1-v)+Y[b]*u*(1-v)+Y[c]*u*v+Y[d]*(1-u)*v)
     for e in dk:
+        if e[0] == 'q':  # a filled shape
+            col = tuple(int(fc[n]+(min(255, e[2][n]*sh)-fc[n])*al) for n in range(3))
+            pygame.draw.polygon(surf, col, [at(u, v) for u, v in e[1]])
+            continue
         if len(e) < 6:
             if len(e) == 5 and e[4] != vs:
                 continue
@@ -543,6 +588,9 @@ def oval(M, cz, rx, rz, h, lo, seg, rr, cf, tp=0.0):
             add([V(i, j), V(i, j+1), V(i+1, j+1), V(i+1, j)], 'top', i+1, j)
         add([V(n-1, j), V(n-1, j+1), B+(j+1) % seg, B+j], 'rim', 0, j)
         add([B+seg, B+(j+1) % seg, B+j], 'bot', 0, j)
+
+
+DOOR_R, DOOR_Z = .95, 4.3  # the hangar doors: radius, and distance out along the axle (starbase model units)
 
 
 def build_models():
@@ -725,48 +773,169 @@ def build_models():
     ring_detail(SBM, Fo, 40, 5); ring_detail(SBM, Fi, 32, 4)
     ring_text(SBM, Fo, 40, 8, .55, "Earth Federation: We're the good guys!", math.pi/2, (28, 44, 104))
     ring_text(SBM, Fo, 40, 8, .55, "Free coffee with a fill-up", math.pi*1.5, (150, 36, 30))
-    # the globe hub, panelled with latitude seams, hatches and a belt of lit windows round its equator
-    g0 = len(SBM.f)
-    lathe(SBM, 0, 0, 0, 1.8, 1.8, [(-1.8*math.cos(k*math.pi/10), math.sin(k*math.pi/10)) for k in range(11)], 16,
-          lambda i, j: '#b9bec8' if (i+j) % 2 else '#aab0bb')
-    for k in range(g0, len(SBM.f)):
+    # The spine: one surface of revolution (16 panels round, so its seams run on unbroken) from one hangar pod through
+    # the globe hub to the other. Each axle tube flares into a flanged collar seated on the globe, in place of the
+    # globe's poles, so it's built into the hub rather than pushed through it. Along z: the pods (hangar doors in their
+    # flat ends, door_model), a short fillet into each axle tube, the flare and the flange's rim, then the globe,
+    # panelled with latitude seams, hatches and a belt of lit windows round its equator.
+    sph = [(-1.8*math.cos(math.radians(d)), 1.8*math.sin(math.radians(d))) for d in (36, 54, 72, 90, 108, 126, 144)]
+    half = [(DOOR_Z, 0), (DOOR_Z, 1.17), (4.1, 1.25), (3.4, 1.25), (2.9, .42), (2.78, .35), (2.1, .35), (1.95, .42),
+            (1.82, .62), (1.74, .76)]
+    pf = [(-z, r) for z, r in half]+sph+half[::-1]
+
+    def role(i):  # what band i (between profile points i and i+1) is: p pod, t tube, f flange, s globe (band i-8)
+        return 'p' if i <= 3 or i >= 22 else 't' if i <= 5 or i >= 20 else 'f' if i <= 8 or i >= 17 else 's'
+
+    def spine_col(i, j):
+        if i in (0, 25):
+            return '#5d636d'
+        if i in (2, 23):
+            return '#8f96a2'
+        return {'p': '#7c838f', 't': '#8a909c', 'f': '#9aa0aa'}.get(role(i)) or ('#b9bec8' if (i+j) % 2 else '#aab0bb')
+    a = len(SBM.f)
+    lathe(SBM, 0, 0, 0, 1, 1, pf, 16, spine_col)
+    spn = {SBM.g[k]: k for k in range(a, len(SBM.f))}  # the spine's faces by (band, panel)
+    globe = [k for k in range(a, len(SBM.f)) if 9 <= SBM.g[k][0] <= 16]
+    for k in range(a, len(SBM.f)):
         if len(SBM.f[k][0]) < 4:
             continue
         i, j = SBM.g[k]
-        if i in (2, 7):
-            d_seam(SBM, k, 0, .5, 1, .5)
-        if i in (4, 5) and j % 2 == 0:
-            v = .75 if i == 4 else .25
-            d_line(SBM, k, .35, v, .65, v, WIN, .1)
-        if i in (3, 6):
-            if j % 4 == (1 if i == 3 else 3):
-                d_square(SBM, k, .5, .5, .18)
-            if j % 4 == (3 if i == 3 else 1):
-                d_round(SBM, k, .5, .5, .17)
-    # the axle, and the struts from the hub out through the inner ring to the outer
-    a0 = len(SBM.f)
-    lathe(SBM, 0, 0, 0, .35, .35, [(-3.6, 0), (-3.6, 1), (-1.2, 1), (1.2, 1), (3.6, 1), (3.6, 0)], 10, lambda i, j: '#8a909c')
-    for k in range(a0, len(SBM.f)):
-        if len(SBM.f[k][0]) == 4:
-            d_seam(SBM, k, 0, .5, 1, .5)
+        r, n = role(i), i-8
+        if r == 'p':
+            if i in (2, 23):
+                d_seam(SBM, k, 0, .2, 1, .2); d_seam(SBM, k, 0, .8, 1, .8); d_line(SBM, k, .25, .5, .75, .5, WIN, .09)
+            else:
+                d_seam(SBM, k, .5, 0, .5, 1)
+        elif r == 't':
+            if i in (5, 20):
+                d_seam(SBM, k, 0, .5, 1, .5)
+        elif r == 'f':
+            if i in (8, 17):  # the flange's rim
+                d_seam(SBM, k, 0, .5, 1, .5)
+        else:
+            if n in (2, 7):
+                d_seam(SBM, k, 0, .5, 1, .5)
+            if n in (4, 5) and j % 2 == 0:
+                v = .75 if n == 4 else .25
+                d_line(SBM, k, .35, v, .65, v, WIN, .1)
+            if n in (3, 6):
+                if j % 4 == (1 if n == 3 else 3):
+                    d_square(SBM, k, .5, .5, .18)
+                if j % 4 == (3 if n == 3 else 1):
+                    d_round(SBM, k, .5, .5, .17)
+    # The spokes, in four directions: from the hub out to the inner ring, and from it on to the outer. Each piece is
+    # seated at both ends, with a flanged collar on the globe and sockets on the rings' tubes, so the spokes are mounted
+    # on the station rather than run straight through it. Profiles go outward: (distance from the centre, radius). The
+    # ends sit on the surface they meet, not in it: each socket's face is no wider than the flat facet of the ring it
+    # sits on, and the collar's rim just reaches the globe's panels; the long tubes are cut in three for the depth sort.
+    SPA = [(1.70, 0), (1.70, .5), (1.84, .5), (1.9, .38), (2.02, .27), (2.15, .22), (2.85, .22), (3.55, .22), (4.25, .22),
+           (4.36, .26), (4.42, .28), (4.57, .28), (4.57, 0)]
+    SPB = [(5.40, 0), (5.40, .28), (5.58, .28), (5.64, .26), (5.75, .22), (6.18, .22), (6.62, .22), (7.05, .22), (7.16, .27),
+           (7.24, .34), (7.48, .34), (7.48, 0)]
+    # each face of a collar or socket and the globe panels or ring facets it sits on, and the end caps (spoke_sort)
+    att, near, caps = {}, {}, []
     for ax in (0, 1):
-        a = strut(SBM, ax, [(-8, 0), (-8, 1), (-5, 1), (-1.5, 1), (1.5, 1), (5, 1), (8, 1), (8, 0)], .22, lambda i, j: '#868d99')
-        for k in range(a, len(SBM.f)):
-            if len(SBM.f[k][0]) < 4:
-                continue
-            d_seam(SBM, k, 0, .5, 1, .5)
-            if SBM.g[k][1] == 0:
-                d_pipe(SBM, k, .5, 0, .5, 1)
-    # The starbase's repair drone, an original design: a stubby six-sided utility pod in yellow-and-dark hazard bands, a
-    # blue sensor lens in front, a small thruster behind and an antenna with a red tip on top; its six working arms are
-    # built each frame so they can move (drone_arms). Front is +z.
-    DRM = Model(4.5, 1.6)
+        for s in (1, -1):
+            for P in (SPA, SPB):
+                n = len(P)
+
+                def tube(k, P=P):  # band k, between points k and k+1 counting outward, is plain tube
+                    return P[k][1] < .23 and P[k+1][1] < .23
+
+                def o(i, s=s, n=n):
+                    return i if s > 0 else n-2-i
+                pr = [(s*d, r) for d, r in P]
+                a = strut(SBM, ax, pr if s > 0 else pr[::-1], 1,
+                          lambda i, j, tube=tube, o=o: '#868d99' if tube(o(i)) else '#9aa0aa')
+                dx, dy = (0, s) if ax else (s, 0)
+                t = math.atan2(dy, dx) % 6.2832
+                for k in range(a, len(SBM.f)):
+                    b = o(SBM.g[k][0])
+                    if b in (0, n-2):  # the end caps, hidden in what the piece meets
+                        caps.append(k)
+                    ii = SBM.f[k][0]
+                    dd = sum(abs(SBM.v[i][0]*dx+SBM.v[i][1]*dy) for i in ii)/len(ii)
+                    if dd < 2.3:  # the collar, on the globe's four panels round the joint
+                        j0 = round(t/6.2832*16)
+                        att[k] = [spn[(band, (j0+dj) % 16)] for band in (12, 13) for dj in (-1, 0)]
+                        near[k] = globe
+                    elif abs(dd-5) < 1.35:  # a socket on the inner ring: its inner or outer facets
+                        i0 = round(t/6.2832*32)
+                        att[k] = [Fi[(i0+di) % 32][4 if dd < 5 else 0] for di in (-1, 0)]
+                        near[k] = [q for di in (-2, -1, 0, 1) for q in Fi[(i0+di) % 32]]
+                    elif abs(dd-8) < 1.45:  # a socket on the outer ring's inner facets
+                        i0 = round(t/6.2832*40)
+                        att[k] = [Fo[(i0+di) % 40][4] for di in (-1, 0)]
+                        near[k] = [q for di in (-2, -1, 0, 1) for q in Fo[(i0+di) % 40]]
+                    if len(ii) < 4:
+                        continue
+                    if tube(b) and P[b+1][0]-P[b][0] > .3:  # the long tube: a seam halfway and a pipe
+                        if b == (6 if P is SPA else 5):
+                            d_seam(SBM, k, 0, .5, 1, .5)
+                        if SBM.g[k][1] == 0:
+                            d_pipe(SBM, k, .5, 0, .5, 1)
+                    elif P[b][1] == P[b+1][1] and P[b][1] > .23:  # the collar's and the sockets' sleeves
+                        d_seam(SBM, k, 0, .5, 1, .5)
+    SBM.caps = np.array(caps, int)
+    SBM.att_f = np.array(sorted(att), int)
+    SBM.att_l = np.full((len(att), 4), -1, int)
+    SBM.near_l = np.full((len(att), max(len(v) for v in near.values())), -1, int)
+    for n, k in enumerate(sorted(att)):
+        SBM.att_l[n, :len(att[k])] = att[k]
+        SBM.near_l[n, :len(near[k])] = near[k]
+    SBM.cull = True  # a closed shell, every face turned outward: faces turned away from you aren't drawn
+    # The starbase's repair drone, an original design: a stubby six-sided utility pod with a hazard-striped band at the
+    # back, a panelled grey barrel (hatches on top and bottom, vents low on the sides, and a REPAIR DRONE plate with the
+    # drone's number high on each side), a blue sensor lens in front with red and green running lights beside it, a
+    # small thruster behind and an antenna with a red tip on top; its six working arms are built each frame so they can
+    # move (drone_arms). Front is +z.
+    DRM = Model(4, 1.6)
     lathe(DRM, 0, 0, 0, 1, 1, [(-.9, 0), (-.9, .55), (-.6, .85), (.5, .85), (.8, .6), (.8, 0)], 6,
-          lambda i, j: '#80858f' if i in (0, 1) else (('#d9b43c' if j % 2 else '#3a3d44') if i == 2 else '#6a6f78' if i == 3 else '#55595f'))
+          lambda i, j: '#80858f' if i == 0 else '#d9b43c' if i == 1 else (('#7d838d' if j % 2 else '#747a84') if i == 2 else
+                                                                         '#646a73' if i == 3 else '#55595f'))
+    BK = (22, 22, 24)
+    # the body's six-sided hull as planes (outward normal, offset; a hair inside it), for hiding the arms behind it
+    # (draw_drone)
+    hn, hd = [], []
+    for ii, _ in DRM.f:
+        a, b, c = (DRM.v[i] for i in ii[:3])
+        n = nm(cr(sub(b, a), sub(c, a)))
+        if dot(n, a) < 0:
+            n = mul(n, -1)
+        hn.append(n)
+        hd.append(dot(n, a)-.015)
+    DRM.hull = (np.array(hn), np.array(hd))
+    DRM.lab = []
+    for k in range(len(DRM.f)):
+        if len(DRM.f[k][0]) < 4:
+            continue
+        i, j = DRM.g[k]
+        if i == 1:  # hazard stripes
+            for u in (-.1, .25, .6):
+                d_line(DRM, k, max(0, u), .3 if u < 0 else 0, min(1, u+.3), .7 if u+.3 > 1 else 1, BK, .09)
+        if i == 2:
+            d_seam(DRM, k, 0, .015, 1, .015); d_seam(DRM, k, 0, .985, 1, .985)
+            if j == 1:  # top: an access hatch round the antenna
+                d_hatch(DRM, k, .18, .12, .82, .56); d_seam(DRM, k, .5, .62, .5, .95)
+                d_square(DRM, k, .3, .8, .06); d_square(DRM, k, .7, .8, .06)
+            elif j == 4:  # bottom
+                d_hatch(DRM, k, .15, .1, .85, .48); d_pipe(DRM, k, .5, .58, .5, .92)
+                d_round(DRM, k, .25, .75, .05); d_round(DRM, k, .75, .75, .05)
+            elif j in (3, 5):  # low sides: vents
+                for n in range(5):
+                    d_line(DRM, k, .22, .12+n*.075, .78, .12+n*.075, (34, 36, 40), .035)
+                d_seam(DRM, k, 0, .6, 1, .6)
+            else:  # high sides: the name plates (drone_label)
+                DRM.lab.append((k, 1 if j == 0 else -1))
+        if i == 3 and j % 2 == 0:
+            d_round(DRM, k, .5, .45, .05)
+    DRM.d0 = {k: list(v) for k, v in DRM.d.items()}
     lathe(DRM, 0, 0, 0, 1, 1, [(.78, 0), (.78, .42), (.93, .34), (.99, 0)], 10, lambda i, j: '#5fb8e8' if i == 2 else '#2c6f8f')
     lathe(DRM, 0, 0, 0, 1, 1, [(-1.24, 0), (-1.24, .32), (-1.02, .36), (-.92, 0)], 8, lambda i, j: '#ffa04a' if i == 0 else '#5a5f68')
     box(DRM, 0, .98, -.2, .03, .22, .03, '#9aa0aa')
     box(DRM, 0, 1.22, -.2, .06, .04, .06, '#ff4a4a')
+    box(DRM, -.77, 0, .6, .035, .035, .035, '#ff4a4a')  # running lights: red to port, green to starboard
+    box(DRM, .77, 0, .6, .035, .035, .035, '#4aff7a')
     for M in (HK, RD, XW, SBM, DRM):
         M.finish()
     for M in (HK, RD, XW, DRM):
@@ -775,6 +944,147 @@ def build_models():
 
 
 HK, RD, XW, SBM, DRM = build_models()
+
+
+# Where the drone works round your window: the middle first, then, as many times again as the damage calls for (3
+# from 25% damage, 5 from 50%, 8 from 75%), low spots along the bottom edge, taking turns with spots out at the very
+# left and right edges, the top corners and the top. At each it leans its arms out toward the nearest edge (bx, by:
+# -1 left or down, 1 right or up), so they reach beyond the window, as if it's working on several things at once.
+# Each spot is (x, y, bx, by) in view pixels; dk_ofs makes it (across, up) in world units at the drone's distance (32)
+# and the arms' lean in the drone's own units (its x points to your left, as it faces you).
+DKLOW = ((590, 712, 0, -1), (190, 700, -1, -1), (990, 700, 1, -1))
+DKHI = ((130, 140, -1, 1), (1050, 140, 1, 1), (110, 420, -1, 0), (1070, 420, 1, 0), (590, 80, 0, 1))
+
+
+def dk_ofs(q):
+    return ((q[0]-CX)/F*32, -(q[1]-CY)/F*32, -q[2]*1.3, q[3]*1.3)
+
+
+DKMID = dk_ofs((590, 495, 0, 0))
+
+
+def dk_spots(d):
+    n = 8 if d >= 75 else 5 if d >= 50 else 3 if d >= 25 else 0
+    L, last = [DKMID], [-1, -1]
+    for i in range(n):
+        w = i % 2
+        P = DKHI if w else DKLOW
+        k = random.randrange(len(P))
+        while k == last[w]:
+            k = random.randrange(len(P))
+        last[w] = k
+        L.append(dk_ofs(P[k]))
+    return L
+
+
+def spoke_sort(zm, front):
+    """The depth sort's keys for the starbase, adjusted at the spokes' joints, whatever the faces' middles' depths say
+    (each piece keeping its own faces' order). Where a collar or socket sits on a globe panel or ring facet that faces
+    you, it's all on that face's near side, so it goes just after it; where those face away, it's on the far side of
+    them, so it goes before the globe or that stretch of ring. The end caps, hidden in what they meet, go first."""
+    zm0 = zm
+    zm = zm.copy()
+    af, al, nl = SBM.att_f, SBM.att_l, SBM.near_l
+    kz = np.where((al >= 0) & front[np.maximum(al, 0)], zm0[np.maximum(al, 0)], np.inf).min(1)
+    sel = np.isfinite(kz)
+    zm[af[sel]] = np.minimum(zm0[af[sel]], kz[sel]-1e-3+zm0[af[sel]]*1e-6)
+    kf = np.where((nl >= 0) & front[np.maximum(nl, 0)], zm0[np.maximum(nl, 0)], -np.inf).max(1)
+    sel2 = ~sel & np.isfinite(kf)
+    zm[af[sel2]] = np.maximum(zm0[af[sel2]], kf[sel2]+1e-3+zm0[af[sel2]]*1e-6)
+    zm[SBM.caps] = 1e9
+    return zm
+
+
+def drone_label(n):
+    """The name plate on each high side of the drone: REPAIR over DRONE in black on a cream plate, and the drone's number
+    (1 to 12, its starbase's) in white on a black box, reading back to front on the right side and front to back on the
+    left, so it reads the right way round from either side."""
+    for k, sd in DRM.lab:
+        DRM.d[k] = list(DRM.d0.get(k, []))
+        lu, lv = f_size(DRM, k)
+        if sd > 0:
+            L = lambda x, y, lu=lu, lv=lv: ((.47+y)/lu, (.06+x)/lv)
+        else:
+            L = lambda x, y, lu=lu, lv=lv: ((.38-y)/lu, (1.04-x)/lv)
+        N = str(n)
+        d_quad(DRM, k, L, -.015, -.015, .995, .375, (38, 40, 44))
+        d_quad(DRM, k, L, 0, 0, .98, .36, (217, 211, 191))
+        d_text(DRM, k, L, 'REPAIR', .05, .2, .1, (20, 20, 22))
+        d_text(DRM, k, L, 'DRONE', .05, .05, .1, (20, 20, 22))
+        d_quad(DRM, k, L, .6, .035, .95, .325, (10, 10, 12))
+        d_text(DRM, k, L, N, .775-txt_w(N, .18)/2, .09, .18, (244, 244, 244))
+
+
+drone_label(1)
+
+
+def door_model(o, sg):
+    """The hangar door in the flat end of each hangar pod (sg = 1 or -1 for the pod at +z or -z): an iris of 8 grey
+    blades in a hazard-striped frame, o = how far open (0 shut, 1 open); through it you see the bay (BAYM). Built each
+    frame, drawn just after the starbase (with its turn) and in order, not depth-sorted, since
+    its parts lie flat on one another."""
+    M = Model(11, 0)
+    M.ns = True
+    R_, Z = DOOR_R, DOOR_Z
+
+    def P(r, a, dz):
+        return [r*math.cos(a), r*math.sin(a), sg*(Z+dz)]
+
+    def q(pts, c):
+        b = len(M.v)
+        M.v.extend(pts)
+        ii = [b+k for k in range(len(pts))]
+        M.f.append((ii if sg > 0 else ii[::-1], hexc(c)))
+    ri, tw = o*R_*1.08, o*.5
+    if ri < R_*.98:
+        for j in range(8):
+            a0, a1 = j/8*6.2832, (j+1)/8*6.2832
+            q([P(R_, a0, .005), P(R_, a1, .005), P(ri, a1+tw, .005), P(ri, a0+tw, .005)], '#9aa0aa' if j % 2 else '#80868f')
+    for j in range(16):
+        a0, a1 = j/16*6.2832, (j+1)/16*6.2832
+        q([P(R_, a0, .007), P(R_+.12, a0, .007), P(R_+.12, a1, .007), P(R_, a1, .007)], '#d9b43c' if j % 2 else '#2a2c30')
+    M.finish()
+    return M
+
+
+def bay_model(sg):
+    """The drone bay behind a hangar door (sg = 1 or -1 for the pod at +z or -z), seen only through the door's opening:
+    a panelled drum like the pod outside, lit from within (two belts of light panels), with a hazard-striped ring round
+    a plain back wall. Bands from the back: the back wall's ring, rear wall, light belt, main wall, light belt, front
+    wall; open at the door end."""
+    M, Z = Model(11, 0), DOOR_Z
+    role = ['', 'hz', 'wall', 'light', 'wall', 'light', 'wall']
+    pf = [(sg*z, r) for z, r in [(Z-2.2, 0), (Z-2.2, .45), (Z-2.2, .92), (Z-1.9, .92), (Z-1.65, .92), (Z-.9, .92), (Z-.65, .92),
+                                  (Z, .92), (Z, 0)]]
+    n = len(pf)
+
+    def o(i):
+        return i if sg > 0 else n-2-i
+
+    def col(i, j):
+        b = o(i)
+        r = role[b] if b < len(role) else ''
+        if b == 0:
+            return '#5d636d'
+        if r == 'hz':
+            return '#d9b43c' if j % 2 else '#2a2c30'
+        if r == 'light':
+            return '#ffd34a' if j % 2 else '#b9bec8'
+        return '#8f96a2' if j % 2 else '#858c98'
+    lathe(M, 0, 0, 0, 1, 1, pf if sg > 0 else pf[::-1], 16, col)
+    keep = [k for k in range(len(M.f)) if o(M.g[k][0]) != n-2]  # no cap on the door end
+    M.f, M.g = [M.f[k] for k in keep], {n: M.g[k] for n, k in enumerate(keep)}
+    for k in range(len(M.f)):
+        if len(M.f[k][0]) == 4 and role[o(M.g[k][0])] == 'wall':
+            d_seam(M, k, 0, .5, 1, .5)
+            if M.g[k][1] % 4 == 0:
+                d_pipe(M, k, .5, 0, .5, 1)
+    M.lit = .95
+    M.finish()
+    return M
+
+
+BAYM = (bay_model(1), bay_model(-1))
 # sp: speed in the units of your own speed dial (100 units/s per step), plus the skill level
 TY = [Obj(n='HAWK', m=HK, pts=100, sp=3, tr=.9, fi=.35, hp=2),
       Obj(n='RAIDER', m=RD, pts=200, sp=4, tr=1.8, fi=1.2, hp=1),
@@ -1152,15 +1462,15 @@ def crack():
 # long three-jointed arms with a spinning power drill and a spinning circular saw, two medium two-jointed arms with
 # hands whose fingers curl, and two short ones with a welding torch and a gripping claw. k: 0 folded back along the
 # body (in flight), 1 working, when each arm sways toward the ship on its own rhythm.
-DARM = (Obj(b=(-.8, .28, .3), L=(.95, .85, .6), w=.075, tool='drill', ph=0.0),
-        Obj(b=(.8, .28, .3), L=(.95, .85, .6), w=.075, tool='saw', ph=1.7),
-        Obj(b=(-.82, -.22, .25), L=(.62, .5), w=.06, tool='hand', ph=3.1),
-        Obj(b=(.82, -.22, .25), L=(.62, .5), w=.06, tool='hand', ph=4.4),
-        Obj(b=(-.6, -.6, .5), L=(.45, .38), w=.05, tool='torch', ph=2.3),
-        Obj(b=(.6, -.6, .5), L=(.45, .38), w=.05, tool='claw', ph=5.2))
+DARM = (Obj(b=(-.86, .3, .3), L=(.95, .85, .6), w=.075, tool='drill', ph=0.0),
+        Obj(b=(.86, .3, .3), L=(.95, .85, .6), w=.075, tool='saw', ph=1.7),
+        Obj(b=(-.87, -.23, .25), L=(.62, .5), w=.06, tool='hand', ph=3.1),
+        Obj(b=(.87, -.23, .25), L=(.62, .5), w=.06, tool='hand', ph=4.4),
+        Obj(b=(-.62, -.62, .5), L=(.45, .38), w=.05, tool='torch', ph=2.3),
+        Obj(b=(.62, -.62, .5), L=(.45, .38), w=.05, tool='claw', ph=5.2))
 
 
-def drone_arms(t, k):
+def drone_arms(t, k, rb=(0.0, 0.0)):
     """The arms' model (finished) and the tool tips, for time t and unfold k."""
     M, tips = Model(DRM.s, 1), {}
     S, C = math.sin, math.cos
@@ -1203,7 +1513,7 @@ def drone_arms(t, k):
     for A in DARM:
         sx, sy = (1 if A.b[0] > 0 else -1), (1 if A.b[1] > 0 else -1 if A.b[1] < 0 else 0)
         n, w = len(A.L), t+A.ph
-        tg = (sx*(1.7+.25*S(w*1.7)), A.b[1]*.9-.45+.25*S(w*1.3+1), 1.5+.3*S(w*.9+2))
+        tg = (sx*(1.7+.25*S(w*1.7))+rb[0], A.b[1]*.9-.45+.25*S(w*1.3+1)+rb[1], 1.5+.3*S(w*.9+2))  # rb: lean toward an edge
         d0 = nm(sub(tg, A.b))
         pp = mul(nm(cr(d0, (0, 0, 1))), sx*(sy or 1))
         bw = ((.55+.15*S(w*2.1), -.25+.2*S(w*1.6+.5), -.45+.2*S(w*2.6+1)) if n == 3 else (.5+.2*S(w*2.2), -.5+.25*S(w*1.8+.7)))
@@ -1326,6 +1636,11 @@ def render_sfx():
     else:
         S['sbbeep'] = mix([(o, tn('sawtooth', f, f, dd, .585)) for o, f, dd in ((0, 98, .1), (.24, 98, .1), (.48, 98, .1), (.72, 77.8, .9))])
     S['dock'] = tn('sine', 250, 1800, 1.3, .1)+tn('triangle', 500, 3600, 1.3, .05)
+    # the hangar door's motor, and its clunk as it stops; the docking chime if its recording is missing (two sine tones)
+    S['door'] = mix([(0, tn('sawtooth', 62, 50, 1.3, .03)), (0, nz('lowpass', 800, 300, 1.3, .05))])
+    S['dmove'] = tn('triangle', 180, 320, .6, .03)  # the drone gliding to its next spot
+    S['clunk'] = mix([(0, tn('sine', 95, 40, .25, .22)), (0, nz('lowpass', 500, 90, .2, .12))])
+    S['bell'] = mix([(0, tn('sine', 440, 440, 1.6, .12)), (.5, tn('sine', 659, 659, 1.6, .1))])
     S['dun'] = tn('sine', 110, 70, .4, .22)  # a lost starbase lighting up on the map as the Federation falls
     # the repair drone at work: electric buzzes, servo whirs and crackles
     for i, f in enumerate((80, 105, 130, 155)):
@@ -1391,9 +1706,10 @@ class Audio:
                 self.snd['siren'] = self._mk(np.interp(np.arange(int(len(a)*SR/rate))*rate/SR, np.arange(len(a)), a))
             else:
                 self.snd['siren'] = self._mk(siren_loop())
-            # the spoken warnings, recorded so they play whether or not the computer has a speech system (made by
-            # tools/make_voice_lines.py)
+            # the spoken warnings (and the docking chime, tools/make_dock_bell.py), recorded so they play whether or not
+            # the computer has a speech system (made by tools/make_voice_lines.py)
             for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav'), ('vhull', 'voice-hull.wav'), ('vrep', 'voice-repaired.wav'),
+                         ('vdock', 'voice-dockready.wav'), ('vdepart', 'voice-depart.wav'), ('bell', 'dock-bell.wav'),
                          ('vlast', 'voice-lastbase.wav'), ('vfallen', 'voice-fallen.wav')):
                 vr = recording(f)
                 if vr is not None:
@@ -1428,6 +1744,7 @@ class Audio:
                 if self.pending_music == k:
                     self.play_music(k)
         except Exception as ex:  # audio is optional; never take the game down
+            self.failed = True  # (so the opening screen stops saying it's preparing sound)
             print('raiderz: audio rendering failed:', ex, file=sys.stderr)
 
     def play(self, name, vol=1.0):
@@ -2044,7 +2361,7 @@ class Game:
         c = self.cam
         d = nm(ad(ad(mul(c.r, rnd(-.6, .6)), c.u, rnd(-.3, .3)), c.f, 1))
         p = ad(c.p, d, rnd(2000, 3000))
-        b = Obj(b=True, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), ang=0.0, inn=False)
+        b = Obj(b=True, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), ang=0.0, inn=False, dn=random.randint(1, 12))  # dn: its drone's number
         turn(b, rnd(.5, .9), rnd(-.5, .5), 0)
         self.BASE = b
 
@@ -2371,12 +2688,10 @@ class Game:
         if B:
             B.ang += .5*dt
             bd = vlen(sub(B.p, cam.p))
-            if not self.DK and bd <= 100 and self.th == 0 and not B.inn:
+            if not self.DK and bd <= 200 and self.th == 0 and not B.inn:
                 B.inn = True
-                self.DK = Obj(ph='out', t=0.0, nB=0.0, nS=0.0, a=tuple(B.p),
-                              e=Obj(dr=True, p=tuple(B.p), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1), gI=1.0, gk=1.0))
-                self.msg, self.msgT = 'Docking. A repair drone is on its way.', 3
-            elif bd > 160 and not self.DK:
+                self.dk_start()
+            elif bd > 260 and not self.DK:
                 B.inn = False
         if self.DK:
             self.dk_update(dt)
@@ -2513,14 +2828,73 @@ class Game:
             self.lossV = mul(cam.f, self.th*100)
         self.audio.play_music('loss')
 
-    # Docking: stop (speed 0) within 100 units of a starbase and its repair drone flies out to you (2.6 s), works on the
-    # ship with a run of buzzes, whirs and crackles and sparks at its claws (3.6 s), then fuel is back to 100% and damage
-    # to 0, the voice announces it, and the drone flies home (2.6 s). From the drone's launch to the announcement you
-    # can't steer, change speed or warp.
+    # Docking: stop (speed 0) within 200 units of a starbase. A chime (dong-ding), then "Docking maneuver complete.
+    # Prepare to accept repair drone." The hangar door in the end of the starbase facing you opens, the repair drone
+    # flies out, the door shuts behind it, and the drone flies to you and works on the ship with a run of buzzes, whirs
+    # and crackles and sparks at its tools (3.6 s); fuel is back to 100% and damage to 0, and the voice announces it.
+    # Then the drone turns round slowly, the door opens, the drone flies home and in through the doorway, the door
+    # shuts, and a second chime and "It is now safe to depart." end it. From the first chime to the last word you can't
+    # steer, change speed or warp. The phases: bell, open, emerge, out, work, wait, turn, back, enter, close, bell2.
     DK = None
+    DKV = (4.2, 3.4, 1.8)  # the three announcements' lengths (s)
 
     def dk_lock(self):
-        return bool(self.DK) and self.DK.ph != 'back'
+        return bool(self.DK)
+
+    def dk_start(self):
+        B = self.BASE
+        sg = 1 if dot(B.f, sub(self.cam.p, B.p)) >= 0 else -1
+        drone_label(getattr(B, 'dn', 1))
+        self.audio.play('bell')
+        self.DK = Obj(ph='bell', t=0.0, T=0.0, nB=0.0, sg=sg, dO=0.0, dT=0.0, hid=True, v=False, v2=False,
+                      dm0=self.dmg, fu0=self.fuel, ofs=DKMID,
+                      e=Obj(dr=True, p=tuple(B.p), r=(1, 0, 0), u=(0, 1, 0), f=(0, 0, 1), gI=1.0, gk=1.0, cp=None))
+
+    def draw_door(self, surf):
+        """The hangar door facing you, open as far as the docking has it. While it's open, the bay behind it is drawn
+        first, cut to the door's opening, with the part of the drone inside the bay (lit up more as the opening
+        widens), then the door's blades and frame over them."""
+        B, D = self.BASE, self.DK
+        sg = 1 if dot(B.f, sub(self.cam.p, B.p)) >= 0 else -1
+        dp = ad(B.p, B.f, sg*DOOR_Z*SBM.s)
+        if dot(nm(sub(self.cam.p, dp)), B.f)*sg <= .06:
+            return
+        o = D.dO if D and D.sg == sg else 0.0
+        if o > 0:
+            s, ca, sa = SBM.s, math.cos(B.ang), math.sin(B.ang)
+            R_ = DOOR_R
+            ri, tw = min(R_, o*R_*1.08), o*.5
+            N = 8 if ri < R_*.98 else 16
+
+            def wB(x, y, z):
+                x, y, z = x*s, y*s, z*s
+                x, y = x*ca-y*sa, x*sa+y*ca
+                return ad(ad(ad(B.p, B.r, x), B.u, y), B.f, z)
+            ap = []
+            for j in range(N):
+                a = j/N*6.2832+(tw if N == 8 else 0)
+                ap.append(self.pr(wB(ri*math.cos(a), ri*math.sin(a), sg*(DOOR_Z+.005))))
+            if all(p[2] > 2 for p in ap):
+                xs, ys = [p[0] for p in ap], [p[1] for p in ap]
+                rect = pygame.Rect(int(min(xs))-1, int(min(ys))-1, int(max(xs)-min(xs))+3, int(max(ys)-min(ys))+3).clip(surf.get_rect())
+                if rect.w > 0 and rect.h > 0:
+                    before = surf.subsurface(rect).copy()
+                    lit = .45+.55*o
+                    old = surf.get_clip()
+                    surf.set_clip(rect)
+                    self.draw_ship(surf, Obj(M=BAYM[0 if sg > 0 else 1], b=True, p=B.p, r=B.r, u=B.u, f=B.f, ang=B.ang, lit=lit))
+                    e = D.e
+                    if not D.hid and getattr(e, 'cp', None) is not None:
+                        self.draw_drone(surf, Obj(**{**e.__dict__, 'cp': (e.cp[0], mul(e.cp[1], -1)), 'lit': lit}))
+                    surf.set_clip(old)
+                    # keep what was drawn only inside the opening
+                    drawn = surf.subsurface(rect).copy().convert_alpha()
+                    msk = pygame.Surface(rect.size, pygame.SRCALPHA)
+                    pygame.draw.polygon(msk, (255, 255, 255, 255), [(p[0]-rect.x, p[1]-rect.y) for p in ap])
+                    drawn.blit(msk, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+                    before.blit(drawn, (0, 0))
+                    surf.blit(before, rect.topleft)
+        self.draw_ship(surf, Obj(M=door_model(o, sg), b=True, p=B.p, r=B.r, u=B.u, f=B.f, ang=B.ang))
 
     def dk_update(self, dt):
         D, cam, B = self.DK, self.cam, self.BASE
@@ -2529,65 +2903,214 @@ class Game:
             return
         e, s = D.e, DRM.s
         D.t += dt
-        D.T = getattr(D, 'T', 0.0)+dt
-        hover = ad(ad(ad(cam.p, cam.f, 36), cam.u, -2+math.sin(D.t*2.2)*.6), cam.r, math.sin(D.t*1.3)*.5)
+        D.T += dt
+        ax = mul(B.f, D.sg)
+        dp = ad(B.p, ax, DOOR_Z*SBM.s)
+
+        def hov():  # where it works, bobbing a little
+            return ad(ad(ad(cam.p, cam.f, 32), cam.u, D.ofs[1]+math.sin(D.T*2.2)*.6), cam.r, D.ofs[0]+math.sin(D.T*1.3)*.5)
 
         def ez(x):
             x = cl(x, 0, 1)
             return x*x*(3-2*x)
 
-        def face(to):
-            e.f = nm(sub(to, e.p))
-            e.u = nm(ad(cam.u, e.f, -dot(cam.u, e.f)))
+        def lerp(a, b, k):
+            return tuple(a[n]+(b[n]-a[n])*k for n in range(3))
+
+        def bez(a, b, c, k):
+            return tuple((1-k)*(1-k)*a[n]+2*(1-k)*k*b[n]+k*k*c[n] for n in range(3))
+
+        def bez_d(a, b, c, k):
+            return tuple((1-k)*(b[n]-a[n])+k*(c[n]-b[n]) for n in range(3))
+
+        def aim(f):
+            """Point the drone along f, its top toward the top of your view."""
+            e.f = nm(f)
+            u = ad(cam.u, e.f, -dot(cam.u, e.f))
+            if vlen(u) < .15:
+                u = ad(cam.r, e.f, -dot(cam.r, e.f))
+            e.u = nm(u)
             e.r = cr(e.u, e.f)
-        if D.ph == 'out':
-            e.p = ad(D.a, sub(hover, D.a), ez(D.t/2.6))
-            face(cam.p)
-            if D.t >= 2.6:
-                D.ph, D.t = 'work', 0.0
+
+        def to_cam():
+            return nm(sub(cam.p, e.p))
+
+        def say(i, m, key):
+            self.msg, self.msgT = m, self.DKV[i]+.6
+            self.audio.voice(key, m)
+
+        def door(o):
+            D.dT = o
+            self.audio.play('door')
+        # the door eases toward open or shut (1.3 s) with a motor hum, and a clunk as it stops
+        d0 = D.dO
+        D.dO = min(D.dT, d0+dt/1.3) if D.dT > d0 else max(D.dT, d0-dt/1.3)
+        if d0 != D.dO and D.dO == D.dT:
+            self.audio.play('clunk')
+        home = ad(dp, ax, 18)
+        e.cp = None
+        if D.ph == 'bell':
+            if not D.v and D.t >= 1.2:
+                D.v = True
+                say(0, 'Docking maneuver complete. Prepare to accept repair drone.', 'vdock')
+            if D.t >= 1.2+self.DKV[0]:
+                D.ph, D.t = 'open', 0.0
+                door(1)
+        elif D.ph == 'open':  # waiting in the bay as the door opens
+            D.hid = False
+            e.p = ad(dp, ax, -8)
+            aim(ax)
+            e.cp = (dp, ax)
+            if D.dO >= 1:
+                D.ph, D.t = 'emerge', 0.0
+        elif D.ph == 'emerge':  # out of the hangar along the axle, cut off at the doorway until it's clear
+            e.p = ad(dp, ax, -8+22*ez(D.t/2.4))
+            aim(ax)
+            e.cp = (dp, ax)
+            if D.t >= 2.4:
+                D.ph, D.t, D.a = 'out', 0.0, tuple(e.p)
+                D.dur = max(2.6, vlen(sub(hov(), e.p))/45)
+                door(0)
+        elif D.ph == 'out':  # a smooth curve out from the axle to you, turning to face you as it arrives
+            k = min(1.0, D.t/D.dur)
+            c1 = ad(D.a, ax, 30)
+            hv = hov()
+            e.p = bez(D.a, c1, hv, ez(k))
+            aim(lerp(nm(bez_d(D.a, c1, hv, ez(k))), to_cam(), ez((k-.5)/.5)))
+            if k >= 1:
+                D.ph, D.t, D.sp, D.si, D.mv = 'work', 0.0, dk_spots(D.dm0), 0, False
         elif D.ph == 'work':
-            e.p = hover
-            face(cam.p)
-            # sparks from the drill and the saw, and the welding torch's blue flashes
-            W = lambda q: ad(ad(ad(e.p, e.r, q[0]*s), e.u, q[1]*s), e.f, q[2]*s)
-            T = D.arms[1] if getattr(D, 'arms', None) else {}
-            if D.t > .6:
-                if 'drill' in T and random.random() < dt*25:
-                    for _ in range(2):
-                        self.PT.append(Obj(k='s', p=W(T['drill']), v=rv(rnd(8, 25)), l=rnd(.1, .25), L=.25))
-                if 'saw' in T and random.random() < dt*40:
-                    for _ in range(3):
-                        self.PT.append(Obj(k='s', p=W(T['saw']), v=ad(rv(rnd(8, 20)), e.u, -rnd(15, 35)), l=rnd(.15, .35), L=.35))
-                if 'torch' in T and random.random() < dt*20:
-                    q = W(T['torch'])
-                    self.PT.append(Obj(k='g', p=q, v=(0, 0, 0), l=.1, L=.1, s=.45, c=(150, 200, 255)))
-                    self.PT.append(Obj(k='s', p=q, v=rv(rnd(6, 18)), l=rnd(.08, .2), L=.2))
-            if D.t >= D.nB:  # the repair noises
-                D.nB = D.t+rnd(.1, .32)
-                r = random.random()
-                self.audio.play('rbuzz'+str(random.randrange(4)) if r < .55 else 'rwhir' if r < .8 else 'rcrack')
-            if D.t >= 3.6:
-                self.fuel, self.dmg = 100.0, 0.0
-                self.msg, self.msgT = 'Fuel tanks full. Damage has been repaired.', 4
-                self.audio.play('dock')
-                self.audio.voice('vrep', self.msg)
-                D.ph, D.t, D.a = 'back', 0.0, tuple(e.p)
-        else:
-            e.p = ad(D.a, sub(B.p, D.a), ez(D.t/2.6))
-            face(B.p)
+            # the work: at each spot round your window in turn (dk_spots), gliding from one to the next with its arms
+            # half folded; fuel and damage come back a little at a time as it goes
+            WT, MT = (2.2 if len(D.sp) > 1 else 3.6), 1.0
+            if D.mv:
+                D.ofs = tuple(D.sp[D.si-1][n]+(D.sp[D.si][n]-D.sp[D.si-1][n])*ez(D.t/MT) for n in range(4))
+                if D.t >= MT:
+                    D.mv, D.t = False, 0.0
+            e.p = hov()
+            aim(sub(ad(ad(cam.p, cam.r, D.ofs[0]*.35), cam.u, D.ofs[1]*.35), e.p))  # at the part of the ship behind that spot
+            if not D.mv:
+                # sparks from the drill and the saw, and the welding torch's blue flashes
+                W = lambda q: ad(ad(ad(e.p, e.r, q[0]*s), e.u, q[1]*s), e.f, q[2]*s)
+                T = D.arms[1] if getattr(D, 'arms', None) else {}
+                if D.t > (.25 if D.si else .6):
+                    if 'drill' in T and random.random() < dt*25:
+                        for _ in range(2):
+                            self.PT.append(Obj(k='s', p=W(T['drill']), v=rv(rnd(8, 25)), l=rnd(.1, .25), L=.25))
+                    if 'saw' in T and random.random() < dt*40:
+                        for _ in range(3):
+                            self.PT.append(Obj(k='s', p=W(T['saw']), v=ad(rv(rnd(8, 20)), e.u, -rnd(15, 35)), l=rnd(.15, .35), L=.35))
+                    if 'torch' in T and random.random() < dt*20:
+                        q = W(T['torch'])
+                        self.PT.append(Obj(k='g', p=q, v=(0, 0, 0), l=.1, L=.1, s=.45, c=(150, 200, 255)))
+                        self.PT.append(Obj(k='s', p=q, v=rv(rnd(6, 18)), l=rnd(.08, .2), L=.2))
+                if D.t >= D.nB:  # the repair noises
+                    D.nB = D.t+rnd(.1, .32)
+                    r = random.random()
+                    self.audio.play('rbuzz'+str(random.randrange(4)) if r < .55 else 'rwhir' if r < .8 else 'rcrack')
+                p = (D.si+min(1.0, D.t/WT))/len(D.sp)
+                self.dmg, self.fuel = D.dm0*(1-p), D.fu0+(100-D.fu0)*p
+                if D.t >= WT:
+                    D.si, D.t, D.nB = D.si+1, 0.0, 0.0
+                    if D.si < len(D.sp):
+                        D.mv = True
+                        self.audio.play('dmove')
+                    else:
+                        self.fuel, self.dmg = 100.0, 0.0
+                        self.audio.play('dock')
+                        say(1, 'Fuel tanks full. Damage has been repaired.', 'vrep')
+                        D.ph, D.t, D.ofs0 = 'wait', 0.0, D.ofs
+        elif D.ph == 'wait':  # back to the middle, the arms folding while the announcement plays, then a slow turn toward home
+            D.ofs = tuple(D.ofs0[n]+(DKMID[n]-D.ofs0[n])*ez(D.t/1.4) for n in range(4))
+            e.p = hov()
+            aim(to_cam())
+            if D.t >= self.DKV[1]:
+                D.ph, D.t, D.f0, D.u0 = 'turn', 0.0, tuple(e.f), tuple(e.u)
+                D.c1 = ad(home, ax, 35)
+                g = nm(sub(D.c1, e.p))
+                gp = nm(ad(g, D.u0, -dot(g, D.u0)))
+                D.yaw = math.atan2(dot(cr(D.f0, gp), D.u0), dot(D.f0, gp))
+        elif D.ph == 'turn':
+            e.p = hov()
+            aim(rotV(D.f0, D.u0, D.yaw*ez(D.t/3.2)))
+            if D.t >= 3.2:
+                D.ph, D.t, D.a, D.fT = 'back', 0.0, tuple(e.p), tuple(e.f)
+                D.dur = max(2.8, vlen(sub(home, e.p))/45)
+                door(1)
+        elif D.ph == 'back':  # home along a curve that lines it up with the axle, then in through the doorway
+            k = min(1.0, D.t/D.dur)
+            e.p = bez(D.a, D.c1, home, ez(k))
+            aim(lerp(D.fT, nm(bez_d(D.a, D.c1, home, ez(k))), ez(k/.35)))
+            if k >= 1 and D.dO >= 1:
+                D.ph, D.t = 'enter', 0.0
+        elif D.ph == 'enter':
+            e.p = ad(dp, ax, 18-32*ez(D.t/2.6))
+            aim(mul(ax, -1))
+            e.cp = (dp, ax)
             if D.t >= 2.6:
+                D.ph, D.t = 'close', 0.0
+                door(0)
+        elif D.ph == 'close':  # parked in the bay as the door shuts
+            e.p = ad(dp, ax, -14)
+            aim(mul(ax, -1))
+            e.cp = (dp, ax)
+            D.hid = D.dO <= 0
+            if D.dO <= 0 and D.t >= 1.6:
+                D.ph, D.t = 'bell2', 0.0
+                self.audio.play('bell')
+        elif D.ph == 'bell2':
+            if not D.v2 and D.t >= 1.2:
+                D.v2 = True
+                say(2, 'It is now safe to depart.', 'vdepart')
+            if D.t >= 1.2+self.DKV[2]:
                 self.DK = None
                 return
-        # the arms: folded in flight, unfolding as the work starts and folding again as the drone leaves
-        D.arms = drone_arms(D.T, ez(D.t/.6) if D.ph == 'work' else 1-ez(D.t/.5) if D.ph == 'back' else 0.0)
+        # the arms: folded in flight, unfolding as the work starts and folding again after it
+        if D.ph == 'work':
+            k = 1-.6*math.sin(math.pi*cl(D.t, 0, 1)) if D.mv else 1.0 if D.si else ez(D.t/.6)
+        else:
+            k = 1-ez(D.t/.5) if D.ph == 'wait' else 0.0
+        D.arms = drone_arms(D.T, k, D.ofs[2:])
+
+    def draw_drone(self, surf, e):
+        """The drone with its arms. Faces of the arms that the body hides (any corner of them seen through the body's hull,
+        from where you are) are drawn before the body and the rest after it, so an arm never shows through the body."""
+        A = self.DK.arms[0] if self.DK and getattr(self.DK, 'arms', None) else None
+        if A is None:
+            self.draw_ship(surf, e)
+            self.drone_lamp(surf, e)
+            return
+        s = DRM.s
+        d = sub(self.cam.p, e.p)
+        C = np.array([dot(d, e.r)/s, dot(d, e.u)/s, dot(d, e.f)/s])
+        N, Dd = DRM.hull
+        num = Dd-N@C                       # per plane
+        den = (np.array(A.v, float)-C)@N.T  # per corner and plane
+        par = np.abs(den) < 1e-9
+        t = num/np.where(par, 1, den)
+        lo = np.maximum(0, np.where(den < -1e-9, t, -np.inf).max(1))
+        hi = np.minimum(1, np.where(den > 1e-9, t, np.inf).min(1))
+        hid = (lo < hi) & ~(par & (num < 0)).any(1)
+        bk = (hid[A.idx] & A.mask).any(1)
+        cp = getattr(e, 'cp', None)
+        lit = getattr(e, 'lit', None)
+        self.draw_ship(surf, Obj(M=A, p=e.p, r=e.r, u=e.u, f=e.f, cp=cp, fm=bk, lit=lit))
+        self.draw_ship(surf, e)
+        self.draw_ship(surf, Obj(M=A, p=e.p, r=e.r, u=e.u, f=e.f, cp=cp, fm=~bk, lit=lit))
+        self.drone_lamp(surf, e)
 
     def drone_lamp(self, surf, e):
-        """The drone's blue lens glows, flickering while it works."""
+        """The drone's blue lens glows, flickering while it works; it fades as the drone turns away."""
         s = DRM.s
-        x, y, z = self.pr(ad(e.p, e.f, 1.0*s))
-        if z < 5:
+        lp = ad(e.p, e.f, 1.0*s)
+        x, y, z = self.pr(lp)
+        cp = getattr(e, 'cp', None)
+        if z < 5 or (cp is not None and dot(sub(lp, cp[0]), cp[1]) < 0):
             return
-        a = .55+.4*random.random() if (self.DK and self.DK.ph == 'work') else .6
+        vis = cl(dot(e.f, nm(sub(self.cam.p, lp)))*2.5+.5, 0, 1)
+        if vis <= 0:
+            return
+        a = (.55+.4*random.random() if (self.DK and self.DK.ph == 'work') else .6)*vis
         R = min(200, .4*s*F/z)
         n = max(2, int(2*R))
         spr = pygame.transform.smoothscale(halo_tex(), (n, n))
@@ -2762,13 +3285,22 @@ class Game:
         PY = (CY-(d@np.array(c.u))/zs*F).clip(-30000, 30000)
         fz = z[M.idx]
         ok = np.where(M.mask, fz, np.inf).min(1) >= 2
+        fm = getattr(e, 'fm', None)  # only these faces
+        if fm is not None:
+            ok &= fm
         if not ok.any():
             return
         zm = np.where(M.mask, fz, 0).sum(1)/M.cnt
         a, b, cc = W[M.idx[:, 0]], W[M.idx[:, 1]], W[M.idx[:, 2]]
         n = np.cross(b-a, cc-a)
         n /= (np.linalg.norm(n, axis=1)[:, None]+1e-12)
-        sh, sp = shade_np(n, np.array(c.p)-a, self.LT)
+        if getattr(M, 'lit', None) is not None:  # lit from within, evenly
+            sh, sp = np.full(len(n), M.lit), np.zeros(len(n))
+        else:
+            sh, sp = shade_np(n, np.array(c.p)-a, self.LT)
+        lt = getattr(e, 'lit', None)  # how brightly
+        if lt is not None:
+            sh, sp = sh*lt, sp*lt
         seen = ((np.array(c.p)-a)*n).sum(1) > 0  # the viewer is on the side each face's normal points to
         col = np.minimum(255, M.cols*sh[:, None]+255*sp[:, None]).astype(int)
         base = getattr(e, 'b', False)
@@ -2780,21 +3312,54 @@ class Game:
             col[gl] = np.minimum(255, gc*min(gI, 1)+(255-gc)*max(0, gI-1)*.6).astype(int)
         PXl, PYl = PX.tolist(), PY.tolist()
         faces = M.faces
-        for k in np.nonzero(ok)[0][np.argsort(-zm[ok])].tolist():
-            pts = [(PXl[i], PYl[i]) for i in faces[k]]
+        # e.cp = (point, normal): a plane the model is cut off at (the repair drone in a hangar doorway); only what's on
+        # the normal's side shows, faces crossing it are clipped
+        cp = getattr(e, 'cp', None)
+        if cp is not None:
+            sdv = ((W-np.array(cp[0]))@np.array(cp[1])).tolist()
+            Wl = W.tolist()
+        if getattr(M, 'cull', False):  # a closed shell: only the faces turned toward you
+            front = (n*(np.array(c.p)-a)).sum(1) > 0
+            ok &= front
+            zm = spoke_sort(zm, front)
+        order = np.nonzero(ok)[0] if getattr(M, 'ns', False) else np.nonzero(ok)[0][np.argsort(-zm[ok])]
+        for k in order.tolist():
+            clipped = False
+            if cp is not None:
+                ii = faces[k]
+                sd = [sdv[i] for i in ii]
+                if max(sd) < 0:
+                    continue
+                if min(sd) < 0:
+                    pw = []
+                    for m_ in range(len(ii)):
+                        m1 = (m_+1) % len(ii)
+                        A_, B_, sa, sb = Wl[ii[m_]], Wl[ii[m1]], sd[m_], sd[m1]
+                        if sa >= 0:
+                            pw.append(A_)
+                        if (sa >= 0) != (sb >= 0):
+                            t_ = sa/(sa-sb)
+                            pw.append([A_[n_]+(B_[n_]-A_[n_])*t_ for n_ in range(3)])
+                    pq = [self.pr(q_) for q_ in pw]
+                    if min(q_[2] for q_ in pq) < 2:
+                        continue
+                    pts = [(q_[0], q_[1]) for q_ in pq]
+                    clipped = True
+            if not clipped:
+                pts = [(PXl[i], PYl[i]) for i in faces[k]]
             cc_ = col[k]
             fc = (int(cc_[0]), int(cc_[1]), int(cc_[2]))
             pygame.draw.polygon(surf, fc, pts)
             if not (getattr(M, 'ne', False) or k in getattr(M, 'nef', ()) or (gl is not None and gl[k])):  # no panel lines
                 pygame.draw.polygon(surf, (fc[0]*62//100, fc[1]*62//100, fc[2]*62//100), pts, 1)
             dk = M.d.get(k)
-            if dk:
+            if dk and not clipped:
                 draw_deco(surf, dk, faces[k], PXl, PYl, float(sh[k]), M.s*F/float(z[faces[k][0]]), fc, 1 if seen[k] else -1)
         if getattr(M, 'gp', None) and not base:  # engine halos, seen mostly from behind
             for gx, gy, gz, gr, gcol in M.gp:
                 wp = ad(ad(ad(e.p, e.r, gx*M.s), e.u, gy*M.s), e.f, gz*M.s)
                 px, py, pz = self.pr(wp)
-                if pz < 2:
+                if pz < 2 or (cp is not None and dot(sub(wp, cp[0]), cp[1]) < 0):
                     continue
                 fb = -dot(nm(sub(c.p, wp)), e.f)
                 vis = cl(fb*1.4+.25, 0, 1)
@@ -2965,17 +3530,17 @@ class Game:
                 pygame.draw.line(v, c, (x[i], y[i]), (x2[i], y2[i]), w)
             else:
                 v.fill(c, (int(x[i]), int(y[i]), w, w))
-        ships = self.EN+[self.DK.e] if self.DK else self.EN
+        ships = self.EN+[self.DK.e] if self.DK and not self.DK.hid else self.EN
         sh = sorted(((dot(sub(e.p, cam.p), cam.f), e) for e in ships), key=lambda a: -a[0])
         if self.BASE and dot(sub(self.BASE.p, cam.p), cam.f) > 20:
             self.draw_ship(v, self.BASE)
+            self.draw_door(v)
         for zz, e in sh:
             if zz > 20:
-                self.draw_ship(v, e)
                 if getattr(e, 'dr', False):
-                    if self.DK and getattr(self.DK, 'arms', None):
-                        self.draw_ship(v, Obj(M=self.DK.arms[0], p=e.p, r=e.r, u=e.u, f=e.f))
-                    self.drone_lamp(v, e)
+                    self.draw_drone(v, e)
+                else:
+                    self.draw_ship(v, e)
         if self.BASE:
             Pb = self.pr(self.BASE.p)
             if Pb[2] > 20:
@@ -3400,7 +3965,7 @@ class Game:
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
             T('Original Game by David W. Irish', 710, 22, '#9ab')
             T('with help and porting by Roland Teague', 744, 22, '#9ab')
-            if self.audio.ok and 'coda' not in self.audio.music:
+            if self.audio.ok and 'coda' not in self.audio.music and not getattr(self.audio, 'failed', False):
                 T('preparing sound…', 680, 14, '#5a6a8a')
         elif self.paused:
             shade(s, (0, 0, VW, LH), (0, 0, 0), .5)
@@ -3634,7 +4199,7 @@ class Game:
         pygame.draw.rect(s, (42, 51, 80), (1059, 736, 132, 132), 1)
         self.ht_views.append(Obj(rect=pygame.Rect(1060, 737, 130, 130), M=SBM, yaw=.9+3*1.3, pitch=.35, spin=0.0, base=True, drag=None, k=None))
         y = 742
-        for lab, rest in (('Dock:', ' stop within 100 units; the drone refuels and repairs you.'), ('Lasers are off', ' in starbase sectors.'),
+        for lab, rest in (('Dock:', ' stop within 200 units; the drone refuels and repairs you.'), ('Lasers are off', ' in starbase sectors.'),
                           ('Danger:', ' fleets in all 8 sectors round a base destroy it. Big fleets move more often.')):
             pygame.draw.circle(s, (232, 236, 255), (1209, y+9), 2)
             y = rich([(lab, '#ffd34a'), (rest, '#e8ecff')], 1219, y, 336)+5
@@ -3907,8 +4472,8 @@ def main():
     try:
         if not pygame.mixer.get_init():
             pygame.mixer.init(SR, -16, 2, 1024)
-    except pygame.error:
-        pass
+    except pygame.error as ex:  # play on without sound, but say why (in the terminal)
+        print('raiderz: no sound device:', ex, file=sys.stderr)
     for name in ('couriernew', 'liberationmono', 'dejavusansmono', 'freemono'):
         FONT_PATH = pygame.font.match_font(name, bold=True)
         if FONT_PATH:
