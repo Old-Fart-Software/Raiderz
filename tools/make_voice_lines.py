@@ -7,8 +7,9 @@ voice-starbase.wav  "A Starbase has been destroyed." in a male voice
 voice-hull.wav      "Hull integrity lost. Ship destroyed." in the lower female voice (your ship is destroyed)
 voice-lastbase.wav  "The last Starbase has been destroyed." in the male voice (the last starbase is lost)
 voice-fallen.wav    "The Federation has fallen." in the male voice, a little lower (straight after it)
-voice-repaired.wav  "Fuel tanks full. Damage has been repaired." in the female voice (when the repair drone is done)
-voice-dockready.wav "Docking maneuver complete. Prepare to accept repair drone." in the female voice (docking starts)
+voice-repaired.wav  "Fuel status full. Damage repaired." in the female voice (when the repair drone is done)
+voice-dockready.wav "Docking sequence initiated." then, a second later, "Prepare to accept repair drone." in the female
+                    voice (docking starts)
 voice-depart.wav    "It is now safe to depart." in the female voice (docking ends)
 
 The games play these recordings, so the warnings speak on every computer, whether or not it has a speech system
@@ -24,15 +25,16 @@ import numpy as np
 import espeakng_loader
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sounds')
-# file, words, voice (eSpeak's US English with its third female or third male voice), pitch (0-99)
+# file, words (a | marks a one-second pause), voice (eSpeak's US English with its third female or third male voice),
+# pitch (0-99)
 LINES = (('voice-fuel.wav', 'Fuel status critical!', 'en-us+f3', 62),
          ('voice-damage.wav', 'Damage status critical!', 'en-us+f3', 30),
          ('voice-starbase.wav', 'A Starbase has been destroyed.', 'en-us+m3', 38),
          ('voice-hull.wav', 'Hull integrity lost. Ship destroyed.', 'en-us+f3', 30),
          ('voice-lastbase.wav', 'The last Starbase has been destroyed.', 'en-us+m3', 38),
          ('voice-fallen.wav', 'The Federation has fallen.', 'en-us+m3', 30),
-         ('voice-repaired.wav', 'Fuel tanks full. Damage has been repaired.', 'en-us+f3', 62),
-         ('voice-dockready.wav', 'Docking maneuver complete. Prepare to accept repair drone.', 'en-us+f3', 62),
+         ('voice-repaired.wav', 'Fuel status full. Damage repaired.', 'en-us+f3', 62),
+         ('voice-dockready.wav', 'Docking sequence initiated. | Prepare to accept repair drone.', 'en-us+f3', 62),
          ('voice-depart.wav', 'It is now safe to depart.', 'en-us+f3', 62))
 RATE_WPM = 150
 
@@ -84,7 +86,14 @@ if __name__ == '__main__':
     for name, text, voice, pitch in LINES:
         if only and name not in only:
             continue
-        y = finish(speak(text, voice, pitch))
+        parts = []
+        for k, part in enumerate(text.split('|')):  # each part spoken on its own, with a second's pause between
+            p = speak(part.strip(), voice, pitch)
+            i = np.nonzero(np.abs(p) > .01)[0]
+            if k:
+                parts.append(np.zeros(SR))
+            parts.append(p[max(0, i[0]-int(.005*SR)):i[-1]+int(.05*SR)])
+        y = finish(np.concatenate(parts))
         with wave.open(os.path.join(OUT, name), 'wb') as w:
             w.setnchannels(1)
             w.setsampwidth(2)

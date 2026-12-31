@@ -222,6 +222,7 @@ class DockingTests(unittest.TestCase):
         self.assertEqual(g.audio.spoken, ['vdock', 'vrep', 'vdepart'])
         self.assertEqual(g.audio.played.count('bell'), 2)
         self.assertTrue(any(k.startswith('rbuzz') or k in ('rwhir', 'rcrack') for k in g.audio.played))
+        self.assertTrue(any(k in ('ddrill', 'dhammer', 'dsander') for k in g.audio.played))  # its tools
         # it turns round slowly: no big jump from one frame to the next, but a big turn overall
         steps = [math.acos(max(-1, min(1, r.dot(a, b)))) for a, b in zip(facing, facing[1:])]
         self.assertLess(max(steps), .05)

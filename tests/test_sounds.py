@@ -27,7 +27,8 @@ class SoundTests(unittest.TestCase):
         try:
             a = r.Audio()
             self.assertTrue(a.ok)
-            want = ('laser', 'door', 'clunk', 'bell', 'vfuel', 'vdamage', 'vhull', 'vrep', 'vdock', 'vdepart', 'vlast', 'vfallen')
+            want = ('laser', 'door', 'clunk', 'bell', 'vfuel', 'vdamage', 'vhull', 'vrep', 'vdock', 'vdepart', 'vlast', 'vfallen',
+                    'ddrill', 'dhammer', 'dsander')
             t = time.time()
             while time.time()-t < 240 and not (all(k in a.snd for k in want) and a.music):
                 time.sleep(.5)
