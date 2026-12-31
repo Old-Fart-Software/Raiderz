@@ -1820,7 +1820,9 @@ class Audio:
             # the computer has a speech system (made by tools/make_voice_lines.py)
             for k, f in (('vfuel', 'voice-fuel.wav'), ('vdamage', 'voice-damage.wav'), ('vhull', 'voice-hull.wav'), ('vrep', 'voice-repaired.wav'),
                          ('vdock', 'voice-dockready.wav'), ('vdepart', 'voice-depart.wav'), ('bell', 'dock-bell.wav'),
-                         ('vlast', 'voice-lastbase.wav'), ('vfallen', 'voice-fallen.wav')):
+                         ('vlast', 'voice-lastbase.wav'), ('vfallen', 'voice-fallen.wav'),
+                         # the repair drone's tools (tools/make_drone_sounds.py)
+                         ('ddrill', 'drone-drill.wav'), ('dhammer', 'drone-hammer.wav'), ('dsander', 'drone-sander.wav')):
                 vr = recording(f)
                 if vr is not None:
                     a, rate = vr
@@ -2947,15 +2949,15 @@ class Game:
             self.lossV = mul(cam.f, self.th*100)
         self.audio.play_music('loss')
 
-    # Docking: stop (speed 0) within 200 units of a starbase. A chime (dong-ding), then "Docking maneuver complete.
-    # Prepare to accept repair drone." The hangar door in the end of the starbase facing you opens, the repair drone
+    # Docking: stop (speed 0) within 200 units of a starbase. A chime (dong-ding), then "Docking sequence initiated."
+    # and, a second later, "Prepare to accept repair drone." The hangar door in the end of the starbase facing you opens, the repair drone
     # flies out, the door shuts behind it, and the drone flies to you and works on the ship with a run of buzzes, whirs
     # and crackles and sparks at its tools (3.6 s); fuel is back to 100% and damage to 0, and the voice announces it.
     # Then the drone turns round slowly, the door opens, the drone flies home and in through the doorway, the door
     # shuts, and a second chime and "It is now safe to depart." end it. From the first chime to the last word you can't
     # steer, change speed or warp. The phases: bell, open, emerge, out, work, wait, turn, back, enter, close, bell2.
     DK = None
-    DKV = (4.2, 3.4, 1.8)  # the three announcements' lengths (s)
+    DKV = (5.1, 2.8, 1.8)  # the three announcements' lengths (s)
 
     def dk_lock(self):
         return bool(self.DK)
@@ -3071,7 +3073,10 @@ class Game:
         if D.ph == 'bell':
             if not D.v and D.t >= 1.2:
                 D.v = True
-                say(0, 'Docking maneuver complete. Prepare to accept repair drone.', 'vdock')
+                say(0, 'Docking sequence initiated.', 'vdock')
+            if not getattr(D, 'vp', False) and D.t >= 4:
+                D.vp = True
+                self.msg, self.msgT = 'Prepare to accept repair drone.', 2.3
             if D.t >= 1.2+self.DKV[0]:
                 D.ph, D.t = 'open', 0.0
                 door(1)
@@ -3123,10 +3128,17 @@ class Game:
                         q = W(T['torch'])
                         self.PT.append(Obj(k='g', p=q, v=(0, 0, 0), l=.1, L=.1, s=.45, c=(150, 200, 255)))
                         self.PT.append(Obj(k='s', p=q, v=rv(rnd(6, 18)), l=rnd(.08, .2), L=.2))
-                if D.t >= D.nB:  # the repair noises
+                if D.t >= D.nB:  # the repair noises: now and then a power drill, a hammer or a sander; buzzes, whirs, crackles
                     D.nB = D.t+rnd(.1, .32)
                     r = random.random()
-                    self.audio.play('rbuzz'+str(random.randrange(4)) if r < .55 else 'rwhir' if r < .8 else 'rcrack')
+                    tool = 'ddrill' if r < .12 else 'dhammer' if r < .22 else 'dsander' if r < .32 else None
+                    snd = getattr(self.audio, 'snd', None)
+                    if tool and (not isinstance(snd, dict) or tool in snd):  # (skipped if its recording is missing)
+                        self.audio.play(tool, {'ddrill': .7, 'dhammer': .9, 'dsander': .6}[tool])
+                        D.nB = D.t+{'ddrill': 1.5, 'dhammer': 1.4, 'dsander': 1.6}[tool]
+                    else:
+                        r = random.random()
+                        self.audio.play('rbuzz'+str(random.randrange(4)) if r < .55 else 'rwhir' if r < .8 else 'rcrack')
                 p = (D.si+min(1.0, D.t/WT))/len(D.sp)
                 self.dmg, self.fuel = D.dm0*(1-p), D.fu0+(100-D.fu0)*p
                 if D.t >= WT:
@@ -3137,7 +3149,7 @@ class Game:
                     else:
                         self.fuel, self.dmg = 100.0, 0.0
                         self.audio.play('dock')
-                        say(1, 'Fuel tanks full. Damage has been repaired.', 'vrep')
+                        say(1, 'Fuel status full. Damage repaired.', 'vrep')
                         D.ph, D.t, D.ofs0 = 'wait', 0.0, D.ofs
         elif D.ph == 'wait':  # back to the middle, the arms folding while the announcement plays, then a slow turn toward home
             D.ofs = tuple(D.ofs0[n]+(DKMID[n]-D.ofs0[n])*ez(D.t/1.4) for n in range(4))
