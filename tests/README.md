@@ -73,6 +73,8 @@ Before the fix, the kill-count cases reproduced **3 instead of 2** in Python and
 
 The updated durability checks passed on all four engines: **7 Python tests**, **7 browser JavaScript tests**, **38 iPhone model/regression tests on the simulator**, and **31 Android JVM tests**. The Android debug build and lint also passed, with zero lint errors and the existing fixed-orientation warning. Each durability test checks all three ship types using freshly spawned, configured health; counter-only cases continue to use controlled health for their individual edge conditions.
 
+`test_cockpit_fx.py` checks the sparks and smoke from the instrument panel: one short each time damage passes another 20%, each running until its sparks and smoke have died away, and the count starting over after repairs.
+
 `test_sounds.py` checks that every synthesized sound in the Python version renders, and that its sound system (on SDL's dummy audio driver, so no sound card is needed) prepares them all along with the recorded voices, the docking chime and the music. One broken sound stops all the rest from being prepared and leaves the game silent, so this test catches that.
 
 `test_fleets_and_docking.py` checks the Python version only:

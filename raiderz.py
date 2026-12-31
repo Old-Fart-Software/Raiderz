@@ -83,6 +83,68 @@ def fade_edges(a):
     return (a.astype(np.float32)*m[:, :, None]).astype(np.uint8)
 
 
+def make_fixed_sky():
+    """The fixed stars: a sphere of distant stars all round, of random colours (blue-white through white and yellow to
+    orange and red) and brightnesses (many faint, a few bright with a glow), with small faint nebulae among them. They're
+    directions, not places, so like the sector's picture (part of the same sky, laid over them) they turn as you turn
+    but never come closer or pass you, however you fly, fight or dock. The same sky every game, from the same seeded
+    random sequence (mulberry32) as Raiderz.html, so both versions show the same stars."""
+    st = [0x52414944]
+
+    def R():
+        a = st[0] = (st[0]+0x6D2B79F5) & 0xFFFFFFFF
+        t = ((a ^ (a >> 15))*(1 | a)) & 0xFFFFFFFF
+        t = (((t+(((t ^ (t >> 7))*(61 | t)) & 0xFFFFFFFF)) & 0xFFFFFFFF) ^ t) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF)/4294967296
+
+    def dirv():
+        z = 2*R()-1
+        p = 6.2832*R()
+        q = math.sqrt(1-z*z)
+        return (q*math.cos(p), q*math.sin(p), z)
+    PAL = [(.2, (170, 190, 255)), (.35, (235, 240, 255)), (.2, (255, 245, 215)), (.12, (255, 225, 160)),
+           (.09, (255, 190, 130)), (.04, (255, 150, 120))]
+
+    def col():
+        u = R()
+        for w, c in PAL:
+            u -= w
+            if u < 0:
+                return c
+        return PAL[1][1]
+    D, B, C = [], [], []
+    for _ in range(5000):
+        d = dirv()
+        b = .28+.72*R()**4
+        D.append(d)
+        B.append(b)
+        C.append(col())
+    NC = [(255, 90, 140), (120, 150, 255), (90, 220, 200), (190, 110, 255), (255, 150, 90)]
+    nb = []
+    # each nebula: 3 to 6 overlapping soft clouds of one colour, 2 to 5 degrees across, within about 3 degrees
+    for _ in range(20):
+        c = dirv()
+        cc = NC[math.floor(R()*len(NC))]
+        n = 3+math.floor(R()*4)
+        A = nm(cr(c, (0, 0, 1) if abs(c[2]) < .9 else (1, 0, 0)))
+        Bv = cr(c, A)
+        for _ in range(n):
+            ox, oy = (R()-.5)*.09, (R()-.5)*.09
+            nb.append((nm(ad(ad(c, A, ox), Bv, oy)), .03+.05*R(), cc, .08+.12*R()))
+    return np.array(D), np.array(B), np.array(C, float), nb
+
+
+FIXED_SKY = None  # made at start-up (make_fixed_sky)
+
+
+def sky_zoom(e):
+    """How far the view of the fixed stars has spread out from the middle, e seconds into a warp."""
+    if e < 4:
+        return 1+14*(e/4)**2.5
+    t = cl((e-4)/4, 0, 1)
+    return .03+.97*(1-(1-t)*(1-t))
+
+
 class Obj:
     def __init__(self, **kw):
         self.__dict__.update(kw)
@@ -336,7 +398,11 @@ BLK = {'R': [(0, 0, 2, 7), (2, 6, 4.2, 7), (4, 3.6, 5, 6.4), (2, 3, 4.2, 4), (3.
        '5': [(0, 6, 5, 7), (0, 3, 1, 6), (0, 3, 3, 4), (3, 1, 5, 4), (0, 0, 4, 1)],
        '6': [(0, 1, 2, 6), (1, 6, 5, 7), (2, 3, 4, 4), (4, 1, 5, 3), (1, 0, 4, 1)], '7': [(0, 6, 5, 7), (3, 0, 5, 6)],
        '8': [(1, 6, 4, 7), (0, 4, 1, 6), (4, 4, 5, 6), (1, 3, 4, 4), (0, 1, 2, 3), (4, 1, 5, 3), (1, 0, 4, 1)],
-       '9': [(1, 6, 4, 7), (0, 4, 1, 6), (0, 3, 3, 4), (3, 1, 5, 6), (1, 0, 4, 1)]}
+       '9': [(1, 6, 4, 7), (0, 4, 1, 6), (0, 3, 3, 4), (3, 1, 5, 6), (1, 0, 4, 1)],
+       'T': [(0, 6, 5, 7), (1.5, 0, 3.5, 6)], 'H': [(0, 0, 2, 7), (4, 0, 5, 7), (2, 3, 4, 4)],
+       'F': [(0, 0, 2, 7), (2, 6, 5, 7), (2, 3, 4, 4)],
+       'S': [(1, 6, 5, 7), (0, 4, 2, 6), (1, 3, 4, 4), (3, 1, 5, 3), (0, 0, 4, 1)],
+       'B': [(0, 0, 2, 7), (2, 6, 4, 7), (4, 4, 5, 6), (2, 3, 4, 4), (4, 1, 5, 3), (2, 0, 4, 1)]}
 
 
 def d_fill(M, k, q, c):
@@ -796,14 +862,15 @@ def build_models():
     lathe(SBM, 0, 0, 0, 1, 1, pf, 16, spine_col)
     spn = {SBM.g[k]: k for k in range(a, len(SBM.f))}  # the spine's faces by (band, panel)
     globe = [k for k in range(a, len(SBM.f)) if 9 <= SBM.g[k][0] <= 16]
+    SBM.spn = spn
     for k in range(a, len(SBM.f)):
         if len(SBM.f[k][0]) < 4:
             continue
         i, j = SBM.g[k]
         r, n = role(i), i-8
         if r == 'p':
-            if i in (2, 23):
-                d_seam(SBM, k, 0, .2, 1, .2); d_seam(SBM, k, 0, .8, 1, .8); d_line(SBM, k, .25, .5, .75, .5, WIN, .09)
+            if i in (2, 23):  # the drums carry the name (base_label)
+                d_seam(SBM, k, 0, .04, 1, .04); d_seam(SBM, k, 0, .96, 1, .96)
             else:
                 d_seam(SBM, k, .5, 0, .5, 1)
         elif r == 't':
@@ -1016,6 +1083,48 @@ def drone_label(n):
 
 
 drone_label(1)
+SBM.d0 = {k: list(SBM.d.get(k, [])) for k in SBM.spn.values() if SBM.g[k][0] in (2, 23)}
+
+
+def base_label(n):
+    """The name on each hangar pod's drum: EARTH, FEDERATION and STARBASE stacked in black BLK letters, with the base's
+    number (01 to 04) in white on a black box to the right of them, twice round the drum so it reads from either side. The letters stand up along
+    the axle (+z) and read clockwise seen from +z, so they're the right way round from outside; each stroke is split
+    across the drum's panels it falls on. Drum: radius 1.25, 16 panels, .7 long (z from 3.4, or from -4.1 on the other
+    pod)."""
+    r, D, N, K, h, hn = 1.25, 6.2832/16, '%02d' % n, (20, 20, 22), .17, .4
+    for k, v in SBM.d0.items():
+        SBM.d[k] = list(v)
+    for band in (23, 2):
+        for tc in (math.pi/2, math.pi*1.5):
+            def rect(t0, x0, y0, x1, y1, c, band=band):
+                """A rectangle on the drum: x along the reading from the line's start (angle t0), y up from its end."""
+                ta, tb = t0-x1/r, t0-x0/r
+                j = math.floor(ta/D)
+                while j*D < tb:
+                    a, b = max(ta, j*D), min(tb, (j+1)*D)
+                    if b > a:
+                        k = SBM.spn[(band, j % 16)]
+                        u0, u1 = (a-j*D)/D, (b-j*D)/D
+                        d_fill(SBM, k, [(u0, y0/.7), (u1, y0/.7), (u1, y1/.7), (u0, y1/.7)], c)
+                    j += 1
+
+            def text(t0, s, x, y, h, c):
+                kk = h/7
+                for ch in s:
+                    for a, b, cc, d in BLK.get(ch, ()):
+                        rect(t0, x+a*kk, y+b*kk, x+cc*kk, y+d*kk, c)
+                    x += 6.2*kk
+            wt, bw = txt_w('FEDERATION', h), txt_w(N, hn)+.16
+            t0 = tc+(wt+.12+bw)/2/r  # the whole name centred on angle tc
+            text(t0, 'EARTH', 0, .485, h, K)
+            text(t0, 'FEDERATION', 0, .265, h, K)
+            text(t0, 'STARBASE', 0, .045, h, K)
+            rect(t0, wt+.12, .045, wt+.12+bw, .655, (10, 10, 12))
+            text(t0, N, wt+.2, .15, hn, (244, 244, 244))
+
+
+base_label(1)
 
 
 def door_model(o, sg):
@@ -1639,14 +1748,15 @@ def render_sfx():
     # the hangar door's motor, and its clunk as it stops; the docking chime if its recording is missing (two sine tones)
     S['door'] = mix([(0, tn('sawtooth', 62, 50, 1.3, .03)), (0, nz('lowpass', 800, 300, 1.3, .05))])
     S['dmove'] = tn('triangle', 180, 320, .6, .03)  # the drone gliding to its next spot
+    S['zap'] = mix([(0, nz('highpass', 2500, 6000, .06, .09)), (0, tn('square', 240, 70, .07, .03))])  # a short in the panel
     S['clunk'] = mix([(0, tn('sine', 95, 40, .25, .22)), (0, nz('lowpass', 500, 90, .2, .12))])
     S['bell'] = mix([(0, tn('sine', 440, 440, 1.6, .12)), (.5, tn('sine', 659, 659, 1.6, .1))])
     S['dun'] = tn('sine', 110, 70, .4, .22)  # a lost starbase lighting up on the map as the Federation falls
     # the repair drone at work: electric buzzes, servo whirs and crackles
     for i, f in enumerate((80, 105, 130, 155)):
-        S['rbuzz'+str(i)] = tn('sawtooth', f, f*(.9 if i % 2 else 1.1), .14+.06*i, .05)
-    S['rwhir'] = tn('square', 450, 1300, .18, .018)
-    S['rcrack'] = nz('highpass', 3000, 5000, .07, .07)
+        S['rbuzz'+str(i)] = tn('sawtooth', f, f*(.9 if i % 2 else 1.1), .14+.06*i, .08)
+    S['rwhir'] = tn('square', 450, 1300, .18, .029)
+    S['rcrack'] = nz('highpass', 3000, 5000, .07, .11)
     n = int(.47*SR)
     g = np.interp(np.arange(n)/SR, [0, .04, .38, .45, .47], [.001, .25, .25, .001, .001])
     note = lambda fr: (osc('sawtooth', np.full(n, fr))+osc('square', np.full(n, fr)))*g
@@ -2063,6 +2173,7 @@ class Game:
         self.sbBonus = self.sbLeft = 0
         self.winAt, self.winStep = 0.0, 0
         self.mode, self.rsh, self.revY, self.dmgAl, self.fuelAl, self.nD, self.nF = 'mouse', 0.0, False, False, False, 0.0, 0.0
+        self.CFX, self.dmg_step, self.cfx_last = [], 0, -1
         self.skill = 1  # skill level, 1 to 10: makes the enemies tougher in even steps (see sk_f)
         self.overMsg, self.wt, self.wd, self.tgt, self.flash, self.shake, self.shotN = 'SHIP DESTROYED', 0.0, [0, 0], None, 0.0, 0.0, 0
         self.mx, self.my, self.mdown = float(CX), float(CY), False
@@ -2142,7 +2253,7 @@ class Game:
             x, y = math.floor(rnd(2, 6)), math.floor(rnd(2, 6))
             if any(max(abs(b[0]-x), abs(b[1]-y)) < 2 for b in bs):  # apart, so each has 8 open squares round it
                 continue
-            SB[y][x] = True
+            SB[y][x] = k+1  # (its number, 1 to 4)
             bs.append((x, y))
             k += 1
         dm = lambda x, y: min(max(abs(b[0]-x), abs(b[1]-y)) for b in bs)
@@ -2175,6 +2286,7 @@ class Game:
         self.ps = random.choice(fr)
         self.BASE, self.msgT, self.sbT, self.wpN, self.mvN, self.DK = None, 0.0, 0.0, 0, 0, None
         self.dmgAl = self.fuelAl = False
+        self.CFX, self.dmg_step = [], 0
         self.overMsg = 'SHIP DESTROYED'
         self.kills, self.SBlost, self.lossK, self.pwr, self.wflash = 0, [], '', 1.0, 0.0
         self.sbBonus = self.sbLeft = 0
@@ -2361,7 +2473,9 @@ class Game:
         c = self.cam
         d = nm(ad(ad(mul(c.r, rnd(-.6, .6)), c.u, rnd(-.3, .3)), c.f, 1))
         p = ad(c.p, d, rnd(2000, 3000))
-        b = Obj(b=True, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), ang=0.0, inn=False, dn=random.randint(1, 12))  # dn: its drone's number
+        b = Obj(b=True, p=p, r=(1, 0, 0), u=(0, 1, 0), f=nm(sub(c.p, p)), ang=0.0, inn=False, dn=random.randint(1, 12),
+                no=int(self.SB[self.ps[1]][self.ps[0]] or 1))  # dn: its drone's number; no: the base's own
+        base_label(b.no)
         turn(b, rnd(.5, .9), rnd(-.5, .5), 0)
         self.BASE = b
 
@@ -2662,6 +2776,11 @@ class Game:
         for e in self.EN:
             self.upd_enemy(e, dt)
             self.e_smoke(e, dt)
+        # every 20% of damage taken, something in the instrument panel shorts out (cockpit_fx); repairs reset the count
+        s_ = int(self.dmg//20)
+        for _ in range(self.dmg_step, min(s_, self.dmg_step+2)):
+            self.cfx_start()
+        self.dmg_step = s_
         for m in self.EM:
             m.p = ad(m.p, m.v, dt)
             m.l -= dt
@@ -3491,10 +3610,88 @@ class Game:
                 piece.fill(self.RS[2], special_flags=pygame.BLEND_RGB_MULT)
         v.blit(piece, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
 
+    _NEBT, _GLOW = {}, {}
+
+    _LOGO = []
+
+    def logo(self):
+        """The opening screen's title (art/title-logo.png, made by tools/make_title_logo.py) at half its size, or None."""
+        if not self._LOGO:
+            try:
+                im = pygame.image.load(os.path.join(os.path.dirname(SOUND_DIR), 'art', 'title-logo.png')).convert_alpha()
+                self._LOGO.append(pygame.transform.smoothscale(im, (im.get_width()//2, im.get_height()//2)))
+            except Exception:
+                self._LOGO.append(None)
+        return self._LOGO[0]
+
+    def fixed_sky(self, v):
+        """Draw the fixed stars and their small nebulae (make_fixed_sky) for where you're looking, added to the dark."""
+        global FIXED_SKY
+        if FIXED_SKY is None:
+            FIXED_SKY = make_fixed_sky()
+        D, B, C, NB = FIXED_SKY
+        cam = self.cam
+        # During a warp (8 s) the fixed stars and nebulae ahead stream toward you with the near stars: the view of them
+        # spreads out from the middle, faster and faster, so they streak out past the edges and fade by the midpoint
+        # (4 s); then they come out of the middle again, spreading, slowing down, to their places as the warp ends.
+        W = self.st == 'warp'
+        e = 8-self.wt
+        s = sky_zoom(e) if W else 1.0
+        s0 = sky_zoom(max(4, e-.06) if e >= 4 else max(0, e-.06)) if W else 1.0
+        fd = (cl((4-e)/.8, 0, 1) if e < 4 else cl(e-4, 0, 1))*min(1, math.sqrt(s)) if W else 1.0
+        if fd <= 0:
+            return
+        for i, (d, r, c, al) in enumerate(NB):
+            z = dot(d, cam.f)
+            if z < .2:
+                continue
+            x, y, Rr = CX+dot(d, cam.r)/z*F*s, CY-dot(d, cam.u)/z*F*s, r/z*F*s
+            if x < -Rr or x > VW+Rr or y < -Rr or y > LH+Rr or Rr > 400:
+                continue
+            key = (i, int(Rr/3))
+            if key not in self._NEBT:  # a soft cloud: brightest in the middle, half as bright halfway out, clear at the edge
+                n = max(2, int(Rr))
+                t = np.hypot(*np.mgrid[-n:n+1, -n:n+1])/n
+                a = np.where(t < .5, al+(al*.45-al)*t/.5, al*.45*np.clip((1-t)/.5, 0, 1))
+                img = (np.array(c, float)[None, None, :]*a[:, :, None]).astype(np.uint8)
+                self._NEBT[key] = pygame.surfarray.make_surface(img.swapaxes(0, 1))
+            tex = self._NEBT[key]
+            if self.RS is not None or fd < 1:
+                tex = tex.copy()
+                tx_ = self.tc((255, 255, 255))
+                tex.fill(tuple(int(k*fd) for k in tx_), special_flags=pygame.BLEND_RGB_MULT)
+            v.blit(tex, (int(x-tex.get_width()/2), int(y-tex.get_height()/2)), special_flags=pygame.BLEND_RGB_ADD)
+        cf, crr, cu = np.array(cam.f), np.array(cam.r), np.array(cam.u)
+        z = D@cf
+        zs = np.where(z > .05, z, 1)
+        X0, Y0 = (D@crr)/zs*F, -(D@cu)/zs*F
+        X, Y = CX+X0*s, CY+Y0*s
+        ok = (z > .05) & (X > -6) & (X < VW+6) & (Y > -6) & (Y < LH+6)
+        if s < 1:  # coming out of the middle: just those that will be in view
+            ok &= (np.abs(X0) <= VW*.7) & (np.abs(Y0) <= LH*.7)
+        for i in np.nonzero(ok)[0].tolist():
+            b, x, y = B[i], X[i], Y[i]
+            col = self.tc(tuple(int(k*b*fd) for k in C[i]))
+            if W:
+                px, py = CX+X0[i]*s0, CY+Y0[i]*s0
+                if math.hypot(x-px, y-py) > 1.5:  # streaking
+                    pygame.draw.line(v, col, (px, py), (x, y), 2 if b > .55 else 1)
+                    continue
+            if b > .75:  # a bright one, with a small glow
+                gk = (tuple(C[i]), int(b*10))
+                if gk not in self._GLOW:
+                    gl = pygame.transform.smoothscale(halo_tex(), (11, 11))
+                    gl.fill(tuple(int(k*(b-.6)*.8) for k in C[i]), special_flags=pygame.BLEND_RGB_MULT)
+                    self._GLOW[gk] = gl
+                v.blit(self._GLOW[gk], (int(x)-5, int(y)-5), special_flags=pygame.BLEND_RGB_ADD)
+            s = 2 if b > .55 else 1
+            v.fill(col, (int(x-s/2), int(y-s/2), s, s), special_flags=pygame.BLEND_RGB_ADD)
+
     def scene(self):
         v, cam, st = self.view, self.cam, self.st
         self.red_shift_setup()
         v.fill(self.tc(BGC))
+        self.fixed_sky(v)
         for b in self.BG:
             x, y, z = dot(b.d, cam.r), dot(b.d, cam.u), dot(b.d, cam.f)
             if z < .15:
@@ -3747,6 +3944,88 @@ class Game:
                 self.led_glow[c] = g
             s.blit(g, (x-14, y-14), special_flags=pygame.BLEND_RGB_ADD)
 
+    # A short in the instrument panel: bursts of electrical sparks for about 1.3 s, each with a blue-white arc flash and
+    # a zap, and smoke curling up from the spot for about 2.2 s, until the last spark and puff have died away. Spots are
+    # on the dials, switches, lights and screen, a different one from last time.
+    CFXO = ((118, 826), (215, 830), (965, 830), (1062, 826), (298, 838), (882, 838), (482, 812), (698, 812), (590, 796),
+            (560, 876))
+
+    def cfx_start(self):
+        k = random.randrange(len(self.CFXO))
+        while k == self.cfx_last:
+            k = random.randrange(len(self.CFXO))
+        self.cfx_last = k
+        x, y = self.CFXO[k]
+        self.CFX.append(Obj(x=x, y=y, t=0.0, nb=0.0, sp=[], sm=[], fl=[]))
+
+    def cfx_update(self, dt):
+        for c in self.CFX:
+            c.t += dt
+            if c.t < 1.3 and c.t >= c.nb:
+                c.nb = c.t+rnd(.06, .25)
+                for _ in range(5+random.randrange(8)):
+                    c.sp.append(Obj(x=c.x+rnd(-4, 4), y=c.y+rnd(-3, 3), vx=rnd(-260, 260), vy=rnd(-420, -80), l=rnd(.25, .7), a=0.0))
+                c.fl.append(Obj(l=.09, a=0.0))
+                self.audio.play('zap')
+            if c.t < 2.2 and random.random() < dt*18:
+                c.sm.append(Obj(x=c.x+rnd(-6, 6), y=c.y+rnd(-4, 2), vx=rnd(-15, 15), vy=rnd(-45, -25), l=rnd(2.2, 3.4), a=0.0))
+            for p in c.sp:
+                p.a += dt
+                p.x += p.vx*dt
+                p.y += p.vy*dt
+                p.vy += 1100*dt
+            for s in c.sm:
+                s.a += dt
+                s.x += s.vx*dt
+                s.y += s.vy*dt
+                s.vx *= 1-dt*.3
+            for f in c.fl:
+                f.a += dt
+            c.sp = [p for p in c.sp if p.a < p.l]
+            c.sm = [s for s in c.sm if s.a < s.l]
+            c.fl = [f for f in c.fl if f.a < f.l]
+        self.CFX = [c for c in self.CFX if c.t < 2.2 or c.sp or c.sm]
+
+    _PUFF = {}
+
+    def puff(self, r):
+        # a soft grey smoke puff of radius r (cached by size): opaque in the middle, fading to clear at the edge
+        r = max(2, int(r))
+        if r not in self._PUFF:
+            d = np.hypot(*np.mgrid[-r:r+1, -r:r+1])/r
+            a = (np.clip(1-d, 0, 1)**1.5*255).astype(np.uint8)
+            srf = pygame.Surface((2*r+1, 2*r+1), pygame.SRCALPHA)
+            srf.fill((255, 255, 255, 0))
+            pygame.surfarray.pixels_alpha(srf)[:] = a
+            self._PUFF[r] = srf
+        return self._PUFF[r]
+
+    def cockpit_fx(self):
+        if not self.CFX:
+            return
+        s = self.screen
+        s.set_clip((0, 0, VW, LH))
+        for c in self.CFX:
+            for p in c.sm:  # the smoke: soft grey puffs rising, spreading and thinning
+                k = p.a/p.l
+                r, al, sh = 6+34*k, .6*(1-k)*min(1, p.a/.2), int(70+50*k)
+                if al <= 0:
+                    continue
+                pf = self.puff(r).copy()
+                pf.fill((sh, sh, sh+6, int(al*255)), special_flags=pygame.BLEND_RGBA_MULT)
+                s.blit(pf, (int(p.x-pf.get_width()/2), int(p.y-pf.get_height()/2)))
+            for f in c.fl:  # the arc flashes
+                al = 1-f.a/f.l
+                if al > 0:
+                    hl = pygame.transform.smoothscale(halo_tex(), (52, 52))
+                    hl.fill((int(200*al), int(225*al), int(255*al)), special_flags=pygame.BLEND_MULT)
+                    s.blit(hl, (c.x-26, c.y-26), special_flags=pygame.BLEND_ADD)
+            for p in c.sp:  # the sparks: short streaks, white-yellow cooling to orange as they fall
+                k = p.a/p.l
+                col = (255, int(235-120*k), int(170-150*k))
+                pygame.draw.line(s, col, (p.x, p.y), (p.x-p.vx*.025, p.y-p.vy*.025), 2)
+        s.set_clip(None)
+
     def cockpit(self):
         s = self.screen
         t = now()
@@ -3958,8 +4237,12 @@ class Game:
             tx(s, self.msg, CX, 166, '#ffd34a', 28, 'center')
         if st == 'title':
             shade(s, (0, 0, VW, LH), (0, 0, 0), .6)
-            T('RAIDERZ', 380, 110, '#5dff7a')
-            T('Revision E5', 418, 24, '#7fe8ff')
+            logo = self.logo()
+            if logo:  # the title, "Raiderz!" spray-painted like graffiti, its baseline at 345
+                s.blit(logo, (CX-logo.get_width()//2, 345-163))
+            else:
+                T('Raiderz!', 380, 110, '#e0302a')
+            T('Revision F1', 418, 24, '#7fe8ff')
             T('Destroy enemy fighters. Protect Star Bases. Stay alive!', 450, 26, '#9ab')
             T('Pick Joystick, Mouse or Keyboard in the panel   |   Space: fire   W/S: speed 0-10', 500, 18, '#7fe8ff')
             T('CLICK OR PRESS SPACE TO LAUNCH', 620, 34, '#fff' if math.floor(now()/.5) % 2 else '#5a6a8a')
@@ -4019,6 +4302,7 @@ class Game:
         else:
             s.blit(self.view, (0, 0))
         self.cockpit()
+        self.cockpit_fx()
         self.panel()
         self.loss_fx()
         self.overlay()
@@ -4282,6 +4566,8 @@ class Game:
         if self.ht:
             self.ht_draw(dt)
             return
+        if not self.paused:
+            self.cfx_update(dt)
         if active:
             self.update(dt)
         elif self.st == 'win':
