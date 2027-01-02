@@ -77,6 +77,8 @@ The updated durability checks passed on all four engines: **7 Python tests**, **
 
 `test_sounds.py` checks that every synthesized sound in the Python version renders, and that its sound system (on SDL's dummy audio driver, so no sound card is needed) prepares them all along with the recorded voices, the docking chime and the music. One broken sound stops all the rest from being prepared and leaves the game silent, so this test catches that.
 
+`test_starbase_look.py` checks the starbase's and the drone's lettering and shading in the Python version: every letter used on the name plates has a rounded outline; the starbase's name and number (01 to 04) land on its hangar pods' drums, each piece cut to the panel it falls on; the drone's plate gets its REPAIR DRONE lettering and number; and the starbase has a smooth-shading normal at every corner of every face.
+
 `test_fleets_and_docking.py` checks the Python version only:
 
 - Fleets move by size: 4 ships on every warp, 3 on every 2nd, 2 on every 3rd. They park next to a starbase.
