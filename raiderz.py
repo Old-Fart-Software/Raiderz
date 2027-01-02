@@ -224,6 +224,54 @@ class Model:
         self.faces = [ii for ii, _ in self.f]
 
 
+def smooth_normals(M, cos_t=.6):
+    """Corner normals for smooth shading (M.cn: faces x 4 x 3, in model space). Each corner's normal is the average of
+    the normals of the faces round that vertex that meet this face at less than about 53 degrees, so curved surfaces
+    (the globe, the pods' drums, the rings' and spokes' tubes) shade smoothly across their panels while creases (a pod's
+    flat end, a flange's rim) stay sharp."""
+    V = np.array(M.v, float)
+    a, b, c = V[M.idx[:, 0]], V[M.idx[:, 1]], V[M.idx[:, 2]]
+    n = np.cross(b-a, c-a)
+    n /= np.linalg.norm(n, axis=1)[:, None]+1e-12
+    vf = {}
+    for k, ii in enumerate(M.faces):
+        for i in ii:
+            vf.setdefault(i, []).append(k)
+    cn = np.repeat(n[:, None, :], 4, 1)
+    for k, ii in enumerate(M.faces):
+        for m, i in enumerate(ii):
+            g = n[vf[i]]
+            s = g[g@n[k] > cos_t].sum(0)
+            cn[k, m] = s/(np.linalg.norm(s)+1e-12)
+    M.cn = cn
+
+
+def bands(pts, ts, cuts):
+    """A convex polygon (pts, with ts = each corner's distance along a direction) cut across that direction at each
+    distance in cuts (rising): the pieces, in order, with any that are empty left as []."""
+    out = []
+    for t0 in cuts:
+        lo, hi, tl, th = [], [], [], []
+        n = len(pts)
+        for m in range(n):
+            p, tp, tn = pts[m], ts[m], ts[(m+1) % n]
+            if tp < t0:
+                lo.append(p); tl.append(tp)
+            else:
+                hi.append(p); th.append(tp)
+            if (tp < t0) != (tn < t0):
+                q = pts[(m+1) % n]
+                f = (t0-tp)/(tn-tp)
+                x = (p[0]+(q[0]-p[0])*f, p[1]+(q[1]-p[1])*f)
+                lo.append(x); hi.append(x); tl.append(t0); th.append(t0)
+        out.append(lo if len(lo) >= 3 else [])
+        pts, ts = hi, th
+        if len(pts) < 3:
+            break
+    out.append(pts if len(pts) >= 3 else [])
+    return out
+
+
 def poly(M, p, c):
     b = len(M.v)
     M.v.extend([list(q) for q in p])
@@ -382,27 +430,122 @@ def d_square(M, k, u, v, h, c=DPB):
     d_hatch(M, k, u-h/lu, v-h/lv, u+h/lu, v+h/lv, c)
 
 
-# A blocky 1970s-computer-style alphabet, an original design: each glyph is rectangles (x0, y0, x1, y1) on a 5 x 7 grid
-# (y up), with heavy two-unit strokes and notched corners. d_text paints a string of them on a face as filled shapes.
-BLK = {'R': [(0, 0, 2, 7), (2, 6, 4.2, 7), (4, 3.6, 5, 6.4), (2, 3, 4.2, 4), (3.2, 0, 5, 3)],
-       'E': [(0, 0, 2, 7), (2, 6, 5, 7), (2, 3, 4, 4), (2, 0, 5, 1)],
-       'P': [(0, 0, 2, 7), (2, 6, 4.2, 7), (4, 3.6, 5, 6.4), (2, 3, 4.2, 4)],
-       'A': [(0, 0, 1, 7), (1, 6, 3, 7), (3, 0, 5, 7), (1, 3, 3, 4)],
-       'I': [(1.5, 0, 3.5, 7), (.5, 6, 4.5, 7), (.5, 0, 4.5, 1)],
-       'D': [(0, 0, 2, 7), (2, 6, 4, 7), (2, 0, 4, 1), (4, 1, 5, 6)],
-       'O': [(0, 1, 2, 6), (1, 6, 4, 7), (1, 0, 4, 1), (4, 1, 5, 6)],
-       'N': [(0, 0, 2, 7), (4, 0, 5, 7), (2, 4.6, 2.8, 6.2), (2.7, 3.2, 3.5, 4.8), (3.4, 1.6, 4.1, 3.4)],
-       '0': [(0, 1, 1, 6), (1, 6, 4, 7), (1, 0, 4, 1), (3, 1, 5, 6)], '1': [(2, 0, 4, 7), (1, 6, 2, 7)],
-       '2': [(0, 6, 4, 7), (4, 4, 5, 6), (0, 3, 4, 4), (0, 0, 2, 3), (2, 0, 5, 1)],
-       '3': [(0, 6, 4, 7), (1, 3, 4, 4), (0, 0, 4, 1), (3, 1, 5, 6)], '4': [(0, 4, 1, 7), (0, 3, 3, 4), (3, 0, 5, 7)],
-       '5': [(0, 6, 5, 7), (0, 3, 1, 6), (0, 3, 3, 4), (3, 1, 5, 4), (0, 0, 4, 1)],
-       '6': [(0, 1, 2, 6), (1, 6, 5, 7), (2, 3, 4, 4), (4, 1, 5, 3), (1, 0, 4, 1)], '7': [(0, 6, 5, 7), (3, 0, 5, 6)],
-       '8': [(1, 6, 4, 7), (0, 4, 1, 6), (4, 4, 5, 6), (1, 3, 4, 4), (0, 1, 2, 3), (4, 1, 5, 3), (1, 0, 4, 1)],
-       '9': [(1, 6, 4, 7), (0, 4, 1, 6), (0, 3, 3, 4), (3, 1, 5, 6), (1, 0, 4, 1)],
-       'T': [(0, 6, 5, 7), (1.5, 0, 3.5, 6)], 'H': [(0, 0, 2, 7), (4, 0, 5, 7), (2, 3, 4, 4)],
-       'F': [(0, 0, 2, 7), (2, 6, 5, 7), (2, 3, 4, 4)],
-       'S': [(1, 6, 5, 7), (0, 4, 2, 6), (1, 3, 4, 4), (3, 1, 5, 3), (0, 0, 4, 1)],
-       'B': [(0, 0, 2, 7), (2, 6, 4, 7), (4, 4, 5, 6), (2, 3, 4, 4), (4, 1, 5, 3), (2, 0, 4, 1)]}
+# A rounded 1970s-computer-style alphabet, an original design: each glyph is strokes along centre lines in a 4 x 7 box
+# (y up), RW wide, with round ends and rounded corners. A stroke is a flat list x, y, r, x, y, r, ...: r is how round
+# that corner is (0 sharp); a stroke that ends where it starts is a closed loop. RADV: the advance from one letter to
+# the next, in the same units, where a glyph's outer edge runs 0 to 4+RW across and 0 to 7+RW up.
+RW, RADV, _Q = 1.5, 6.7, 1.6
+RND = {'O': [[0, 0, _Q, 4, 0, _Q, 4, 7, _Q, 0, 7, _Q, 0, 0, _Q]],
+       '0': [[0, 0, _Q, 4, 0, _Q, 4, 7, _Q, 0, 7, _Q, 0, 0, _Q], [1.3, 2.2, 0, 2.7, 4.8, 0]],
+       'D': [[0, 0, 0, 0, 7, 0, 4, 7, 2.2, 4, 0, 2.2, 0, 0, 0]],
+       'P': [[0, 0, 0, 0, 7, 0, 4, 7, _Q, 4, 3.3, _Q, 0, 3.3, 0]],
+       'R': [[0, 0, 0, 0, 7, 0, 4, 7, _Q, 4, 3.3, _Q, 0, 3.3, 0], [2, 3.3, 0, 4, 0, 0]],
+       'B': [[0, 0, 0, 0, 7, 0, 3.4, 7, 1.5, 3.4, 3.6, 1.5, 0, 3.6, 0], [0, 3.6, 0, 4, 3.6, _Q, 4, 0, _Q, 0, 0, 0]],
+       'E': [[4, 7, 0, 0, 7, _Q, 0, 0, _Q, 4, 0, 0], [0, 3.5, 0, 3, 3.5, 0]],
+       'F': [[4, 7, 0, 0, 7, _Q, 0, 0, 0], [0, 3.5, 0, 3, 3.5, 0]],
+       'A': [[0, 0, 0, 0, 7, _Q, 4, 7, _Q, 4, 0, 0], [0, 3, 0, 4, 3, 0]],
+       'N': [[0, 0, 0, 0, 7, 0, 4, 0, 0, 4, 7, 0]],
+       'T': [[0, 7, 0, 4, 7, 0], [2, 7, 0, 2, 0, 0]],
+       'H': [[0, 0, 0, 0, 7, 0], [4, 0, 0, 4, 7, 0], [0, 3.5, 0, 4, 3.5, 0]],
+       'I': [[2, 0, 0, 2, 7, 0], [1, 7, 0, 3, 7, 0], [1, 0, 0, 3, 0, 0]],
+       'S': [[4, 7, 0, 0, 7, _Q, 0, 3.5, _Q, 4, 3.5, _Q, 4, 0, _Q, 0, 0, 0]],
+       '1': [[.9, 5.6, 0, 2.4, 7, 0, 2.4, 0, 0], [.9, 0, 0, 3.9, 0, 0]],
+       '2': [[0, 7, 0, 4, 7, _Q, 4, 3.5, _Q, 0, 3.5, _Q, 0, 0, _Q, 4, 0, 0]],
+       '3': [[0, 7, 0, 4, 7, _Q, 4, 0, _Q, 0, 0, 0], [1.3, 3.5, 0, 4, 3.5, 0]],
+       '4': [[0, 7, 0, 0, 3, _Q, 4, 3, 0], [3, 7, 0, 3, 0, 0]],
+       '5': [[4, 7, 0, 0, 7, 0, 0, 3.8, 0, 4, 3.8, _Q, 4, 0, _Q, 0, 0, 0]],
+       '6': [[4, 7, 0, 0, 7, _Q, 0, 0, _Q, 4, 0, _Q, 4, 3.6, _Q, 2, 3.6, 0], [2, 3.6, 0, 0, 3.6, 0]],
+       '7': [[0, 7, 0, 4, 7, 0, 1.6, 0, 0]],
+       '8': [[.3, 3.6, 1.4, 3.7, 3.6, 1.4, 3.7, 7, 1.4, .3, 7, 1.4, .3, 3.6, 1.4], [0, 0, _Q, 4, 0, _Q, 4, 3.6, _Q, 0, 3.6, _Q, 0, 0, _Q]],
+       '9': [[2, 3.5, 0, 0, 3.5, _Q, 0, 7, _Q, 4, 7, _Q, 4, 0, _Q, 0, 0, 0], [4, 3.5, 0, 2, 3.5, 0]]}
+_RG = {}
+
+
+def _pieces(st):
+    """A stroke as open runs of (x, y, r), split at its sharp corners; a closed loop with none is cut in two."""
+    p = [tuple(st[n:n+3]) for n in range(0, len(st), 3)]
+    if len(p) > 2 and p[0][:2] == p[-1][:2]:
+        p = p[:-1]
+        s = next((i for i, q in enumerate(p) if q[2] == 0), None)
+        if s is None:
+            n, h = len(p), len(p)//2
+            m1 = ((p[0][0]+p[1][0])/2, (p[0][1]+p[1][1])/2, 0)
+            m2 = ((p[h][0]+p[(h+1) % n][0])/2, (p[h][1]+p[(h+1) % n][1])/2, 0)
+            runs = [[m1]+p[1:h+1]+[m2], [m2]+p[h+1:]+[p[0], m1]]
+        else:
+            q = p[s:]+p[:s]
+            runs = [q+[q[0]]]
+    else:
+        runs = [p]
+    out = []
+    for q in runs:
+        cur = [q[0]]
+        for i in range(1, len(q)):
+            cur.append(q[i])
+            if 0 < i < len(q)-1 and q[i][2] == 0:
+                out.append(cur)
+                cur = [q[i]]
+        out.append(cur)
+    return out
+
+
+def _fillet(q):
+    """The run's centre line with each rounded corner turned into an arc."""
+    n = len(q)
+    if n < 3:
+        return [c[:2] for c in q]
+    L = [math.hypot(q[i+1][0]-q[i][0], q[i+1][1]-q[i][1]) for i in range(n-1)]
+    t = [0.0]*n
+    for i in range(1, n-1):
+        if q[i][2] > 0:
+            ax, ay = (q[i][0]-q[i-1][0])/L[i-1], (q[i][1]-q[i-1][1])/L[i-1]
+            bx, by = (q[i+1][0]-q[i][0])/L[i], (q[i+1][1]-q[i][1])/L[i]
+            th = math.acos(max(-1, min(1, ax*bx+ay*by)))
+            t[i] = q[i][2]*math.tan(th/2)
+    for i in range(1, n-1):
+        if t[i]:
+            t[i] = min(t[i], L[i-1]*(.5 if t[i-1] else 1), L[i]*(.5 if t[i+1] else 1))
+    out = [q[0][:2]]
+    for i in range(1, n-1):
+        x, y = q[i][:2]
+        if not t[i]:
+            out.append((x, y))
+            continue
+        ax, ay = x-(x-q[i-1][0])/L[i-1]*t[i], y-(y-q[i-1][1])/L[i-1]*t[i]
+        bx, by = x+(q[i+1][0]-x)/L[i]*t[i], y+(q[i+1][1]-y)/L[i]*t[i]
+        for m in range(7):
+            s = m/6
+            out.append(((1-s)**2*ax+2*(1-s)*s*x+s*s*bx, (1-s)**2*ay+2*(1-s)*s*y+s*s*by))
+    out.append(q[-1][:2])
+    return out
+
+
+def _outline(p, hw):
+    """The outline of a stroke hw either side of centre line p, with round ends."""
+    n = len(p)
+    d = [(p[i+1][0]-p[i][0], p[i+1][1]-p[i][1]) for i in range(n-1)]
+    d = [(x/math.hypot(x, y), y/math.hypot(x, y)) for x, y in d]
+    nr = [(-y, x) for x, y in d]
+    lf, rt = [], []
+    for i in range(n):
+        a, b = nr[max(0, i-1)], nr[min(n-2, i)]
+        mx, my = a[0]+b[0], a[1]+b[1]
+        m = math.hypot(mx, my)
+        k = hw/max(.35, m/2)/m
+        lf.append((p[i][0]+mx*k, p[i][1]+my*k)); rt.append((p[i][0]-mx*k, p[i][1]-my*k))
+
+    def cap(c, a0):
+        return [(c[0]+hw*math.cos(a0-math.pi*m/8), c[1]+hw*math.sin(a0-math.pi*m/8)) for m in range(1, 8)]
+    e, s = nr[-1], nr[0]
+    return lf+cap(p[-1], math.atan2(e[1], e[0]))+rt[::-1]+cap(p[0], math.atan2(-s[1], -s[0]))
+
+
+def glyph_shapes(ch):
+    """Glyph ch's filled outlines, each a list of (x, y): the glyph's outer edge runs 0 to 4+RW across, 0 to 7+RW up."""
+    if ch not in _RG:
+        hw = RW/2
+        _RG[ch] = [[(x+hw, y+hw) for x, y in _outline(_fillet(q), hw)] for st in RND.get(ch, ()) for q in _pieces(st)]
+    return _RG[ch]
 
 
 def d_fill(M, k, q, c):
@@ -410,21 +553,31 @@ def d_fill(M, k, q, c):
     M.d.setdefault(k, []).append(('q', q, c))
 
 
-def d_quad(M, k, L, x0, y0, x1, y1, c):
-    """A rectangle given in a frame laid on the face: L maps (x, y) in model units to face coordinates."""
-    d_fill(M, k, [L(x0, y0), L(x1, y0), L(x1, y1), L(x0, y1)], c)
-
-
 def d_text(M, k, L, s, x, y, h, c):
-    kk = h/7
+    """s painted on face k in the rounded letters (RND), h high, from (x, y) in a frame laid on the face: L maps (x, y)
+    in model units to face coordinates."""
+    kk = h/(7+RW)
     for ch in s:
-        for a, b, cc, d in BLK.get(ch, ()):
-            d_quad(M, k, L, x+a*kk, y+b*kk, x+cc*kk, y+d*kk, c)
-        x += 6.2*kk
+        for p in glyph_shapes(ch):
+            d_fill(M, k, [L(x+px*kk, y+py*kk) for px, py in p], c)
+        x += RADV*kk
 
 
 def txt_w(s, h):
-    return h/7*(6.2*len(s)-1.2)
+    return h/(7+RW)*(RADV*len(s)-(RADV-4-RW))
+
+
+def round_rect(x0, y0, x1, y1, rr):
+    """A rectangle with corners rounded rr, as a list of (x, y)."""
+    out = []
+    for cx, cy, a0 in ((x1-rr, y0+rr, -math.pi/2), (x1-rr, y1-rr, 0), (x0+rr, y1-rr, math.pi/2), (x0+rr, y0+rr, math.pi)):
+        out += [(cx+rr*math.cos(a0+math.pi/2*m/5), cy+rr*math.sin(a0+math.pi/2*m/5)) for m in range(6)]
+    return out
+
+
+def d_rrect(M, k, L, x0, y0, x1, y1, rr, c):
+    """A rectangle with rounded corners in a frame laid on the face (L, as d_text)."""
+    d_fill(M, k, [L(x, y) for x, y in round_rect(x0, y0, x1, y1, rr)], c)
 
 
 def d_burn(M, k, u, v, w):
@@ -839,29 +992,31 @@ def build_models():
     ring_detail(SBM, Fo, 40, 5); ring_detail(SBM, Fi, 32, 4)
     ring_text(SBM, Fo, 40, 8, .55, "Earth Federation: We're the good guys!", math.pi/2, (28, 44, 104))
     ring_text(SBM, Fo, 40, 8, .55, "Free coffee with a fill-up", math.pi*1.5, (150, 36, 30))
-    # The spine: one surface of revolution (16 panels round, so its seams run on unbroken) from one hangar pod through
-    # the globe hub to the other. Each axle tube flares into a flanged collar seated on the globe, in place of the
+    # The spine: one surface of revolution (32 panels round, so its seams run on unbroken and it looks round) from one
+    # hangar pod through the globe hub to the other. Each axle tube flares into a flanged collar seated on the globe, in place of the
     # globe's poles, so it's built into the hub rather than pushed through it. Along z: the pods (hangar doors in their
     # flat ends, door_model), a short fillet into each axle tube, the flare and the flange's rim, then the globe,
-    # panelled with latitude seams, hatches and a belt of lit windows round its equator.
-    sph = [(-1.8*math.cos(math.radians(d)), 1.8*math.sin(math.radians(d))) for d in (36, 54, 72, 90, 108, 126, 144)]
+    # panelled with latitude seams, hatches and a belt of lit windows round its equator. The globe is in bands of 9
+    # degrees of latitude from 36 to 144 (globe band n, spine band n+8, starts at 36+9(n-2) degrees for n 2 to 13).
+    sph = [(-1.8*math.cos(math.radians(d)), 1.8*math.sin(math.radians(d))) for d in range(36, 145, 9)]
     half = [(DOOR_Z, 0), (DOOR_Z, 1.17), (4.1, 1.25), (3.4, 1.25), (2.9, .42), (2.78, .35), (2.1, .35), (1.95, .42),
             (1.82, .62), (1.74, .76)]
     pf = [(-z, r) for z, r in half]+sph+half[::-1]
 
     def role(i):  # what band i (between profile points i and i+1) is: p pod, t tube, f flange, s globe (band i-8)
-        return 'p' if i <= 3 or i >= 22 else 't' if i <= 5 or i >= 20 else 'f' if i <= 8 or i >= 17 else 's'
+        return 'p' if i <= 3 or i >= 28 else 't' if i <= 5 or i >= 26 else 'f' if i <= 8 or i >= 23 else 's'
 
     def spine_col(i, j):
-        if i in (0, 25):
+        if i in (0, 31):
             return '#5d636d'
-        if i in (2, 23):
+        if i in (2, 29):
             return '#8f96a2'
-        return {'p': '#7c838f', 't': '#8a909c', 'f': '#9aa0aa'}.get(role(i)) or ('#b9bec8' if (i+j) % 2 else '#aab0bb')
+        # the globe's panels in a checker of 2 x 2 faces, as big as before
+        return {'p': '#7c838f', 't': '#8a909c', 'f': '#9aa0aa'}.get(role(i)) or ('#b9bec8' if ((i-9)//2+j//2) % 2 else '#aab0bb')
     a = len(SBM.f)
-    lathe(SBM, 0, 0, 0, 1, 1, pf, 16, spine_col)
+    lathe(SBM, 0, 0, 0, 1, 1, pf, 32, spine_col)
     spn = {SBM.g[k]: k for k in range(a, len(SBM.f))}  # the spine's faces by (band, panel)
-    globe = [k for k in range(a, len(SBM.f)) if 9 <= SBM.g[k][0] <= 16]
+    globe = [k for k in range(a, len(SBM.f)) if 9 <= SBM.g[k][0] <= 22]
     SBM.spn = spn
     for k in range(a, len(SBM.f)):
         if len(SBM.f[k][0]) < 4:
@@ -869,33 +1024,32 @@ def build_models():
         i, j = SBM.g[k]
         r, n = role(i), i-8
         if r == 'p':
-            if i in (2, 23):  # the drums carry the name (base_label)
+            if i in (2, 29):  # the drums carry the name (base_label)
                 d_seam(SBM, k, 0, .04, 1, .04); d_seam(SBM, k, 0, .96, 1, .96)
-            else:
-                d_seam(SBM, k, .5, 0, .5, 1)
+            elif j % 2:
+                d_seam(SBM, k, 0, 0, 0, 1)
         elif r == 't':
-            if i in (5, 20):
+            if i in (5, 26):
                 d_seam(SBM, k, 0, .5, 1, .5)
         elif r == 'f':
-            if i in (8, 17):  # the flange's rim
+            if i in (8, 23):  # the flange's rim
                 d_seam(SBM, k, 0, .5, 1, .5)
         else:
-            if n in (2, 7):
+            if n in (2, 13):
                 d_seam(SBM, k, 0, .5, 1, .5)
-            if n in (4, 5) and j % 2 == 0:
-                v = .75 if n == 4 else .25
-                d_line(SBM, k, .35, v, .65, v, WIN, .1)
-            if n in (3, 6):
-                if j % 4 == (1 if n == 3 else 3):
-                    d_square(SBM, k, .5, .5, .18)
-                if j % 4 == (3 if n == 3 else 1):
-                    d_round(SBM, k, .5, .5, .17)
+            if n in (7, 8) and j % 2 == 0:  # the windows, either side of the equator
+                d_line(SBM, k, .2, .5, .8, .5, WIN, .1)
+            if n in (4, 11):
+                if j % 8 == (2 if n == 4 else 6):
+                    d_square(SBM, k, .5, .5, .1)
+                if j % 8 == (6 if n == 4 else 2):
+                    d_round(SBM, k, .5, .5, .095)
     # The spokes, in four directions: from the hub out to the inner ring, and from it on to the outer. Each piece is
     # seated at both ends, with a flanged collar on the globe and sockets on the rings' tubes, so the spokes are mounted
     # on the station rather than run straight through it. Profiles go outward: (distance from the centre, radius). The
     # ends sit on the surface they meet, not in it: each socket's face is no wider than the flat facet of the ring it
     # sits on, and the collar's rim just reaches the globe's panels; the long tubes are cut in three for the depth sort.
-    SPA = [(1.70, 0), (1.70, .5), (1.84, .5), (1.9, .38), (2.02, .27), (2.15, .22), (2.85, .22), (3.55, .22), (4.25, .22),
+    SPA = [(1.725, 0), (1.725, .5), (1.84, .5), (1.9, .38), (2.02, .27), (2.15, .22), (2.85, .22), (3.55, .22), (4.25, .22),
            (4.36, .26), (4.42, .28), (4.57, .28), (4.57, 0)]
     SPB = [(5.40, 0), (5.40, .28), (5.58, .28), (5.64, .26), (5.75, .22), (6.18, .22), (6.62, .22), (7.05, .22), (7.16, .27),
            (7.24, .34), (7.48, .34), (7.48, 0)]
@@ -922,9 +1076,9 @@ def build_models():
                         caps.append(k)
                     ii = SBM.f[k][0]
                     dd = sum(abs(SBM.v[i][0]*dx+SBM.v[i][1]*dy) for i in ii)/len(ii)
-                    if dd < 2.3:  # the collar, on the globe's four panels round the joint
-                        j0 = round(t/6.2832*16)
-                        att[k] = [spn[(band, (j0+dj) % 16)] for band in (12, 13) for dj in (-1, 0)]
+                    if dd < 2.3:  # the collar, on the globe's sixteen faces round the joint
+                        j0 = round(t/6.2832*32)
+                        att[k] = [spn[(band, (j0+dj) % 32)] for band in (14, 15, 16, 17) for dj in (-2, -1, 0, 1)]
                         near[k] = globe
                     elif abs(dd-5) < 1.35:  # a socket on the inner ring: its inner or outer facets
                         i0 = round(t/6.2832*32)
@@ -945,7 +1099,7 @@ def build_models():
                         d_seam(SBM, k, 0, .5, 1, .5)
     SBM.caps = np.array(caps, int)
     SBM.att_f = np.array(sorted(att), int)
-    SBM.att_l = np.full((len(att), 4), -1, int)
+    SBM.att_l = np.full((len(att), max(len(v) for v in att.values())), -1, int)
     SBM.near_l = np.full((len(att), max(len(v) for v in near.values())), -1, int)
     for n, k in enumerate(sorted(att)):
         SBM.att_l[n, :len(att[k])] = att[k]
@@ -1005,6 +1159,7 @@ def build_models():
     box(DRM, .77, 0, .6, .035, .035, .035, '#4aff7a')
     for M in (HK, RD, XW, SBM, DRM):
         M.finish()
+    smooth_normals(SBM)
     for M in (HK, RD, XW, DRM):
         glow_prep(M)
     return HK, RD, XW, SBM, DRM
@@ -1074,53 +1229,63 @@ def drone_label(n):
         else:
             L = lambda x, y, lu=lu, lv=lv: ((.38-y)/lu, (1.04-x)/lv)
         N = str(n)
-        d_quad(DRM, k, L, -.015, -.015, .995, .375, (38, 40, 44))
-        d_quad(DRM, k, L, 0, 0, .98, .36, (217, 211, 191))
-        d_text(DRM, k, L, 'REPAIR', .05, .2, .1, (20, 20, 22))
-        d_text(DRM, k, L, 'DRONE', .05, .05, .1, (20, 20, 22))
-        d_quad(DRM, k, L, .6, .035, .95, .325, (10, 10, 12))
+        d_rrect(DRM, k, L, -.015, -.015, .995, .375, .055, (38, 40, 44))
+        d_rrect(DRM, k, L, 0, 0, .98, .36, .045, (217, 211, 191))
+        d_text(DRM, k, L, 'REPAIR', .06, .2, .1, (20, 20, 22))
+        d_text(DRM, k, L, 'DRONE', .06, .05, .1, (20, 20, 22))
+        d_rrect(DRM, k, L, .6, .035, .95, .325, .05, (10, 10, 12))
         d_text(DRM, k, L, N, .775-txt_w(N, .18)/2, .09, .18, (244, 244, 244))
 
 
 drone_label(1)
-SBM.d0 = {k: list(SBM.d.get(k, [])) for k in SBM.spn.values() if SBM.g[k][0] in (2, 23)}
+SBM.d0 = {k: list(SBM.d.get(k, [])) for k in SBM.spn.values() if SBM.g[k][0] in (2, 29)}
 
 
 def base_label(n):
-    """The name on each hangar pod's drum: EARTH, FEDERATION and STARBASE stacked in black BLK letters, with the base's
-    number (01 to 04) in white on a black box to the right of them, twice round the drum so it reads from either side. The letters stand up along
-    the axle (+z) and read clockwise seen from +z, so they're the right way round from outside; each stroke is split
-    across the drum's panels it falls on. Drum: radius 1.25, 16 panels, .7 long (z from 3.4, or from -4.1 on the other
-    pod)."""
-    r, D, N, K, h, hn = 1.25, 6.2832/16, '%02d' % n, (20, 20, 22), .17, .4
+    """The name on each hangar pod's drum: EARTH, FEDERATION and STARBASE stacked in black rounded letters (RND), with
+    the base's number (01 to 04) in white on a black box with rounded corners to the right of them, twice round the
+    drum so it reads from either side. The letters stand up along the axle (+z) and read clockwise seen from +z, so
+    they're the right way round from outside; each shape is cut where it crosses from one of the drum's panels to the
+    next. Drum: radius 1.25, 32 panels, .7 long (z from 3.4, or from -4.1 on the other pod)."""
+    r, D, N, K, h, hn = 1.25, 6.2832/32, '%02d' % n, (20, 20, 22), .17, .4
     for k, v in SBM.d0.items():
         SBM.d[k] = list(v)
-    for band in (23, 2):
+
+    def clip(P, x0, keep_above):  # the part of shape P on one side of the line x = x0
+        out = []
+        for m in range(len(P)):
+            p, q = P[m], P[(m+1) % len(P)]
+            ip, iq = (p[0] >= x0) == keep_above, (q[0] >= x0) == keep_above
+            if ip:
+                out.append(p)
+            if ip != iq:
+                out.append((x0, p[1]+(q[1]-p[1])*(x0-p[0])/(q[0]-p[0])))
+        return out
+    for band in (29, 2):
         for tc in (math.pi/2, math.pi*1.5):
-            def rect(t0, x0, y0, x1, y1, c, band=band):
-                """A rectangle on the drum: x along the reading from the line's start (angle t0), y up from its end."""
-                ta, tb = t0-x1/r, t0-x0/r
-                j = math.floor(ta/D)
-                while j*D < tb:
-                    a, b = max(ta, j*D), min(tb, (j+1)*D)
-                    if b > a:
-                        k = SBM.spn[(band, j % 16)]
-                        u0, u1 = (a-j*D)/D, (b-j*D)/D
-                        d_fill(SBM, k, [(u0, y0/.7), (u1, y0/.7), (u1, y1/.7), (u0, y1/.7)], c)
+            def shape(t0, P, c, band=band):
+                """A shape on the drum, corners (x along the reading from the line's start at angle t0, y up from the
+                drum's end)."""
+                xs = [p[0] for p in P]
+                j = math.floor((t0-max(xs)/r)/D)
+                while j*D < t0-min(xs)/r:
+                    Q = clip(clip(P, (t0-(j+1)*D)*r, True), (t0-j*D)*r, False)
+                    if len(Q) >= 3:
+                        d_fill(SBM, SBM.spn[(band, j % 32)], [((t0-x/r-j*D)/D, y/.7) for x, y in Q], c)
                     j += 1
 
             def text(t0, s, x, y, h, c):
-                kk = h/7
+                kk = h/(7+RW)
                 for ch in s:
-                    for a, b, cc, d in BLK.get(ch, ()):
-                        rect(t0, x+a*kk, y+b*kk, x+cc*kk, y+d*kk, c)
-                    x += 6.2*kk
+                    for p in glyph_shapes(ch):
+                        shape(t0, [(x+px*kk, y+py*kk) for px, py in p], c)
+                    x += RADV*kk
             wt, bw = txt_w('FEDERATION', h), txt_w(N, hn)+.16
             t0 = tc+(wt+.12+bw)/2/r  # the whole name centred on angle tc
             text(t0, 'EARTH', 0, .485, h, K)
             text(t0, 'FEDERATION', 0, .265, h, K)
             text(t0, 'STARBASE', 0, .045, h, K)
-            rect(t0, wt+.12, .045, wt+.12+bw, .655, (10, 10, 12))
+            shape(t0, round_rect(wt+.12, .045, wt+.12+bw, .655, .07), (10, 10, 12))
             text(t0, N, wt+.2, .15, hn, (244, 244, 244))
 
 
@@ -3434,6 +3599,10 @@ class Game:
             sh, sp = sh*lt, sp*lt
         seen = ((np.array(c.p)-a)*n).sum(1) > 0  # the viewer is on the side each face's normal points to
         col = np.minimum(255, M.cols*sh[:, None]+255*sp[:, None]).astype(int)
+        sm = getattr(M, 'cn', None) is not None and getattr(M, 'lit', None) is None
+        if sm:  # smooth shading: each face painted as a gradient (smooth_shade)
+            g0, g1, gd, gt, gK, shm, colm = self.smooth_shade(M, e, W, PX, PY, lt)
+            col = colm
         base = getattr(e, 'b', False)
         gl = getattr(M, 'gl', None)
         gI = getattr(e, 'gI', 1.0)
@@ -3480,12 +3649,24 @@ class Game:
                 pts = [(PXl[i], PYl[i]) for i in faces[k]]
             cc_ = col[k]
             fc = (int(cc_[0]), int(cc_[1]), int(cc_[2]))
-            pygame.draw.polygon(surf, fc, pts)
-            if not (getattr(M, 'ne', False) or k in getattr(M, 'nef', ()) or (gl is not None and gl[k])):  # no panel lines
+            if sm and gK[k] > 1 and not clipped:  # a gradient, in narrow bands of colour across the face
+                K, t0, t1, c0, c1 = int(gK[k]), float(gt[k, 0]), float(gt[k, 1]), g0[k], g1[k]
+                dx_, dy_ = float(gd[k, 0]), float(gd[k, 1])
+                ts = [x_*dx_+y_*dy_ for x_, y_ in pts]
+                w_ = (t1-t0)/K
+                for m_, sl in enumerate(bands(pts, ts, [t0+q_*w_ for q_ in range(1, K)])):
+                    if sl:
+                        f_ = (m_+.5)/K
+                        pygame.draw.polygon(surf, (int(c0[0]+(c1[0]-c0[0])*f_), int(c0[1]+(c1[1]-c0[1])*f_), int(c0[2]+(c1[2]-c0[2])*f_)), sl)
+            else:
+                pygame.draw.polygon(surf, fc, pts)
+            if sm:  # a faint seam round each plate
+                pygame.draw.polygon(surf, (fc[0]*88//100, fc[1]*88//100, fc[2]*88//100), pts, 1)
+            elif not (getattr(M, 'ne', False) or k in getattr(M, 'nef', ()) or (gl is not None and gl[k])):  # no panel lines
                 pygame.draw.polygon(surf, (fc[0]*62//100, fc[1]*62//100, fc[2]*62//100), pts, 1)
             dk = M.d.get(k)
             if dk and not clipped:
-                draw_deco(surf, dk, faces[k], PXl, PYl, float(sh[k]), M.s*F/float(z[faces[k][0]]), fc, 1 if seen[k] else -1)
+                draw_deco(surf, dk, faces[k], PXl, PYl, float(shm[k] if sm else sh[k]), M.s*F/float(z[faces[k][0]]), fc, 1 if seen[k] else -1)
         if getattr(M, 'gp', None) and not base:  # engine halos, seen mostly from behind
             for gx, gy, gz, gr, gcol in M.gp:
                 wp = ad(ad(ad(e.p, e.r, gx*M.s), e.u, gy*M.s), e.f, gz*M.s)
@@ -3517,6 +3698,62 @@ class Game:
                     spr = pygame.transform.rotate(spr, -math.degrees(math.atan2(dy, dx)))
                     w2, h2 = spr.get_size()
                     surf.blit(spr, (int(px+dx/2-w2/2), int(py+dy/2-h2/2)), special_flags=pygame.BLEND_RGB_ADD)
+
+    def smooth_shade(self, M, e, W, PX, PY, lt):
+        """Smooth shading for a model with corner normals (M.cn): each corner lit as the curved surface there, and the
+        face painted as a straight gradient across the screen that best fits its corners' colours. Returns the colours
+        at the gradient's two ends, its direction on the screen and its span along it, how many bands of colour to paint
+        it in (1 = plain), and each face's average brightness and colour. The lighting is as shade_np's, with a keener
+        highlight, as on polished metal, and without turning a normal round to face you (a closed shell shows only faces
+        turned toward you; at the outline a corner's normal may turn away a little, and it darkens there)."""
+        c = self.cam
+        N = M.cn
+        if getattr(e, 'b', False):
+            ca, sa = math.cos(e.ang), math.sin(e.ang)
+            N = np.stack([N[..., 0]*ca-N[..., 1]*sa, N[..., 0]*sa+N[..., 1]*ca, N[..., 2]], -1)
+        N = N@np.array([e.r, e.u, e.f])
+        Vv = np.array(c.p)-W[M.idx]
+        Vv /= np.linalg.norm(Vv, axis=2)[..., None]+1e-12
+        L = self.LT
+        nv, nl = (N*Vv).sum(2), N@L
+        df = np.maximum(0, nl)
+        sh = np.maximum(.22, .34+.2*nv+.62*df)
+        hv = L[None, None, :]+Vv
+        hv /= np.linalg.norm(hv, axis=2)[..., None]+1e-12
+        sp = np.where(df > 0, .45*np.maximum(0, (N*hv).sum(2))**18, 0)
+        if lt is not None:
+            sh, sp = sh*lt, sp*lt
+        C = np.minimum(255, M.cols[:, None, :]*sh[..., None]+255*sp[..., None])
+        msk = M.mask
+        cnt = M.cnt[:, None]
+        X, Y = PX[M.idx], PY[M.idx]
+        mx, my = np.where(msk, X, 0).sum(1, keepdims=True)/cnt, np.where(msk, Y, 0).sum(1, keepdims=True)/cnt
+        dx, dy = np.where(msk, X-mx, 0), np.where(msk, Y-my, 0)
+        lum = C@np.array([.3, .59, .11])
+        lm = np.where(msk, lum, 0).sum(1, keepdims=True)/cnt
+        ds = np.where(msk, lum-lm, 0)
+        sxx, sxy, syy = (dx*dx).sum(1), (dx*dy).sum(1), (dy*dy).sum(1)
+        sxs, sys_ = (dx*ds).sum(1), (dy*ds).sum(1)
+        det = sxx*syy-sxy*sxy
+        okd = det > 1e-6
+        det = np.where(okd, det, 1)
+        gx, gy = (syy*sxs-sxy*sys_)/det, (sxx*sys_-sxy*sxs)/det
+        gn = np.hypot(gx, gy)
+        okd &= gn > 1e-9
+        gn = np.where(okd, gn, 1)
+        ux, uy = np.where(okd, gx/gn, 1), np.where(okd, gy/gn, 0)
+        t = dx*ux[:, None]+dy*uy[:, None]
+        tmin, tmax = np.where(msk, t, np.inf).min(1), np.where(msk, t, -np.inf).max(1)
+        Cm = np.where(msk[..., None], C, 0).sum(1)/cnt
+        tt = (t*t).sum(1)
+        beta = (t[..., None]*np.where(msk[..., None], C-Cm[:, None, :], 0)).sum(1)/np.maximum(tt, 1e-9)[:, None]
+        c0, c1 = np.clip(Cm+beta*tmin[:, None], 0, 255), np.clip(Cm+beta*tmax[:, None], 0, 255)
+        span = tmax-tmin
+        K = np.clip(np.ceil(np.abs(c1-c0).max(1)/5), 1, 10)
+        K = np.where(okd, np.minimum(K, np.maximum(1, np.floor(span/7))), 1)  # small faces plain, in their average colour
+        base = (mx[:, 0]*ux+my[:, 0]*uy)
+        shm = np.where(msk, sh, 0).sum(1)/M.cnt
+        return c0, c1, np.stack([ux, uy], 1), np.stack([tmin+base, tmax+base], 1), K, shm, Cm.astype(int)
 
     def draw_nebula(self, v, tex, x, y, size, h=None, a=1.0):
         """Add tex to v, scaled to size x h (h defaults to size) at x, y, with brightness a; only the visible part is scaled."""

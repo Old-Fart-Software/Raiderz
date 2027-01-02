@@ -274,25 +274,27 @@ const SBM=MS(11,0);
  ringDetail(SBM,Fo,40,5);ringDetail(SBM,Fi,32,4);
  ringText(SBM,Fo,40,8,.55,"Earth Federation: We're the good guys!",Math.PI/2,[28,44,104]);
  ringText(SBM,Fo,40,8,.55,"Free coffee with a fill-up",Math.PI*1.5,[150,36,30]);
- // The spine: one surface of revolution (16 panels round, so its seams run on unbroken) from one hangar pod through
- // the globe hub to the other. Each axle tube flares into a flanged collar seated on the globe, in place of the
+ // The spine: one surface of revolution (32 panels round, so its seams run on unbroken and it looks round) from one
+ // hangar pod through the globe hub to the other. Each axle tube flares into a flanged collar seated on the globe, in place of the
  // globe's poles, so it's built into the hub rather than pushed through it. Along z: the pods (hangar doors in
  // their flat ends, doorM), a short fillet into each axle tube, the flare and the flange's rim, then the globe,
- // panelled with latitude seams, hatches and a belt of lit windows round its equator.
- {const sph=[36,54,72,90,108,126,144].map(d=>[-1.8*Math.cos(d*Math.PI/180),1.8*Math.sin(d*Math.PI/180)]),
+ // panelled with latitude seams, hatches and a belt of lit windows round its equator. The globe is in bands of 9
+ // degrees of latitude from 36 to 144 (globe band n, spine band n+8, starts at 36+9(n-2) degrees for n 2 to 13).
+ {const sph=Array.from({length:13},(_,k)=>36+9*k).map(d=>[-1.8*Math.cos(d*Math.PI/180),1.8*Math.sin(d*Math.PI/180)]),
    half=[[DOOR_Z,0],[DOOR_Z,1.17],[4.1,1.25],[3.4,1.25],[2.9,.42],[2.78,.35],[2.1,.35],[1.95,.42],[1.82,.62],[1.74,.76]],
    pf=[...half.map(([z,r])=>[-z,r]),...sph,...half.slice().reverse()],
    // what each band (i, between profile points i and i+1) is: p pod, t tube, f flange, s globe (globe band n = i-8)
-   role=i=>i<=3||i>=22?'p':i<=5||i>=20?'t':i<=8||i>=17?'f':'s',a=SBM.f.length;
-  lathe(SBM,0,0,0,1,1,pf,16,(i,j)=>i==0||i==25?'#5d636d':i==2||i==23?'#8f96a2':role(i)=='p'?'#7c838f':role(i)=='t'?'#8a909c':role(i)=='f'?'#9aa0aa':(i+j)%2?'#b9bec8':'#aab0bb');
-  for(let k=a;k<SBM.f.length;k++){const f=SBM.f[k];SPN.set(f.g.join(),f);if(f.g[0]>=9&&f.g[0]<=16)SPG.push(f)}// the spine's faces by band and panel; the globe's
+   role=i=>i<=3||i>=28?'p':i<=5||i>=26?'t':i<=8||i>=23?'f':'s',a=SBM.f.length;
+  // (the globe's panels in a checker of 2 x 2 faces, as big as before)
+  lathe(SBM,0,0,0,1,1,pf,32,(i,j)=>i==0||i==31?'#5d636d':i==2||i==29?'#8f96a2':role(i)=='p'?'#7c838f':role(i)=='t'?'#8a909c':role(i)=='f'?'#9aa0aa':((i-9>>1)+(j>>1))%2?'#b9bec8':'#aab0bb');
+  for(let k=a;k<SBM.f.length;k++){const f=SBM.f[k];SPN.set(f.g.join(),f);if(f.g[0]>=9&&f.g[0]<=22)SPG.push(f)}// the spine's faces by band and panel; the globe's
   for(let k=a;k<SBM.f.length;k++){const f=SBM.f[k];if(f.i.length<4)continue;const[i,j]=f.g,r=role(i),n=i-8;
-   if(r=='p'){if(i==2||i==23){dSeam(f,0,.04,1,.04);dSeam(f,0,.96,1,.96);PODF.push(f)}else dSeam(f,.5,0,.5,1)}// the drums carry the name (baseLabel)
-   else if(r=='t'){if(i==5||i==20)dSeam(f,0,.5,1,.5)}
-   else if(r=='f'){if(i==8||i==17)dSeam(f,0,.5,1,.5)}// the flange's rim
-   else{if(n==2||n==7)dSeam(f,0,.5,1,.5);
-    if((n==4||n==5)&&j%2==0){const v=n==4?.75:.25;dLine(f,.35,v,.65,v,WIN,.1)}
-    if(n==3||n==6){if(j%4==(n==3?1:3))dSquare(SBM,f,.5,.5,.18);if(j%4==(n==3?3:1))dRound(SBM,f,.5,.5,.17)}}}}
+   if(r=='p'){if(i==2||i==29){dSeam(f,0,.04,1,.04);dSeam(f,0,.96,1,.96);PODF.push(f)}else if(j%2)dSeam(f,0,0,0,1)}// the drums carry the name (baseLabel)
+   else if(r=='t'){if(i==5||i==26)dSeam(f,0,.5,1,.5)}
+   else if(r=='f'){if(i==8||i==23)dSeam(f,0,.5,1,.5)}// the flange's rim
+   else{if(n==2||n==13)dSeam(f,0,.5,1,.5);
+    if((n==7||n==8)&&j%2==0)dLine(f,.2,.5,.8,.5,WIN,.1);// the windows, either side of the equator
+    if(n==4||n==11){if(j%8==(n==4?2:6))dSquare(SBM,f,.5,.5,.1);if(j%8==(n==4?6:2))dRound(SBM,f,.5,.5,.095)}}}}
  // The spokes, in four directions: from the hub out to the inner ring, and from it on to the outer. Each piece is
  // seated at both ends, with a flanged collar on the globe and sockets on the rings' tubes, so the spokes are mounted
  // on the station rather than run straight through it. Profiles go outward: [distance from the centre, radius]. The
@@ -300,7 +302,7 @@ const SBM=MS(11,0);
  // sits on, and the collar's rim just reaches the globe's panels; the long tubes are cut in three for the depth sort.
  // Each face of a collar or socket is listed in SPK with the globe panels or ring facets it sits on, and the end caps
  // in SPC (spokeSort).
- {const A=[[1.70,0],[1.70,.5],[1.84,.5],[1.9,.38],[2.02,.27],[2.15,.22],[2.85,.22],[3.55,.22],[4.25,.22],[4.36,.26],[4.42,.28],[4.57,.28],[4.57,0]],
+ {const A=[[1.725,0],[1.725,.5],[1.84,.5],[1.9,.38],[2.02,.27],[2.15,.22],[2.85,.22],[3.55,.22],[4.25,.22],[4.36,.26],[4.42,.28],[4.57,.28],[4.57,0]],
    B=[[5.40,0],[5.40,.28],[5.58,.28],[5.64,.26],[5.75,.22],[6.18,.22],[6.62,.22],[7.05,.22],[7.16,.27],[7.24,.34],[7.48,.34],[7.48,0]];
   for(const ax of[0,1])for(const s of[1,-1])for(const P of[A,B]){const n=P.length,pr=P.map(([d,r])=>[s*d,r]),
     tube=k=>P[k][1]<.23&&P[k+1][1]<.23,// band k, between points k and k+1 counting outward, is plain tube
@@ -308,7 +310,7 @@ const SBM=MS(11,0);
     dx=ax?0:s,dy=ax?s:0,t=(Math.atan2(dy,dx)+6.2832)%6.2832;
    for(let k=a;k<SBM.f.length;k++){const f=SBM.f[k],b=o(f.g[0]),dd=f.i.reduce((q,i)=>q+Math.abs(SBM.v[i][0]*dx+SBM.v[i][1]*dy),0)/f.i.length;
     if(b==0||b==n-2)SPC.add(f);// the end caps, hidden in what the piece meets
-    if(dd<2.3){const j0=Math.round(t/6.2832*16);SPK.push([f,[12,13].flatMap(bd=>[-1,0].map(dj=>SPN.get(bd+','+((j0+dj+16)%16)))),SPG])}// the collar, on the globe's four panels round the joint
+    if(dd<2.3){const j0=Math.round(t/6.2832*32);SPK.push([f,[14,15,16,17].flatMap(bd=>[-2,-1,0,1].map(dj=>SPN.get(bd+','+((j0+dj+32)%32)))),SPG])}// the collar, on the globe's sixteen faces round the joint
     else if(Math.abs(dd-5)<1.35){const i0=Math.round(t/6.2832*32),near=[-2,-1,0,1].flatMap(di=>Fi[(i0+di+32)%32].map(q=>SBM.f[q]));
      SPK.push([f,[-1,0].map(di=>SBM.f[Fi[(i0+di+32)%32][dd<5?4:0]]),near])}// a socket on the inner ring's inner or outer facets
     else if(Math.abs(dd-8)<1.45){const i0=Math.round(t/6.2832*40),near=[-2,-1,0,1].flatMap(di=>Fo[(i0+di+40)%40].map(q=>SBM.f[q]));
@@ -317,6 +319,7 @@ const SBM=MS(11,0);
     if(tube(b)&&P[b+1][0]-P[b][0]>.3){if(b==(P===A?6:5))dSeam(f,0,.5,1,.5);if(f.g[1]==0)dPipe(f,.5,0,.5,1)}// the long tube: a seam halfway and a pipe
     else if(P[b][1]===P[b+1][1]&&P[b][1]>.23)dSeam(f,0,.5,1,.5)}}}// the collar's and the sockets' sleeves
  SBM.cull=1}// a closed shell, every face turned outward: faces turned away from you aren't drawn
+smoothNormals(SBM);
 // The hangar door in the flat end of each hangar pod (sg = 1 or -1 for the pod at +z or -z): an iris of 8 grey blades
 // in a hazard-striped frame, o = how far open (0 shut, 1 open); through it you see the bay (BAYM). Built each frame, drawn just after the starbase (with its turn) and in order, not depth-sorted, since its
 // parts lie flat on one another.
@@ -343,23 +346,52 @@ function glowPrep(M){const cs=[];// one engine = glow faces that share corners
   const q=hit[0]||{ix:new Set(),col:f.c.join(',')};if(!hit.length)cs.push(q);for(const o of hit.slice(1)){for(const i of o.ix)q.ix.add(i);cs.splice(cs.indexOf(o),1)}for(const i of f.i)q.ix.add(i)}
  for(const q of cs)q.vs=[...q.ix].map(i=>M.v[i]);
  M.gp=cs.map(q=>{const m=[0,1,2].map(n=>q.vs.reduce((s,v)=>s+v[n],0)/q.vs.length);return[...m,Math.max(...q.vs.map(v=>Math.hypot(v[0]-m[0],v[1]-m[1],v[2]-m[2]))),q.col]})}
-// A blocky 1970s-computer-style alphabet, an original design: each glyph is rectangles [x0,y0,x1,y1] on a 5 x 7 grid
-// (y up), with heavy two-unit strokes and notched corners. dText paints a string of them on a face as filled shapes.
-const BLK={R:[[0,0,2,7],[2,6,4.2,7],[4,3.6,5,6.4],[2,3,4.2,4],[3.2,0,5,3]],E:[[0,0,2,7],[2,6,5,7],[2,3,4,4],[2,0,5,1]],
- P:[[0,0,2,7],[2,6,4.2,7],[4,3.6,5,6.4],[2,3,4.2,4]],A:[[0,0,1,7],[1,6,3,7],[3,0,5,7],[1,3,3,4]],I:[[1.5,0,3.5,7],[.5,6,4.5,7],[.5,0,4.5,1]],
- D:[[0,0,2,7],[2,6,4,7],[2,0,4,1],[4,1,5,6]],O:[[0,1,2,6],[1,6,4,7],[1,0,4,1],[4,1,5,6]],N:[[0,0,2,7],[4,0,5,7],[2,4.6,2.8,6.2],[2.7,3.2,3.5,4.8],[3.4,1.6,4.1,3.4]],
- 0:[[0,1,1,6],[1,6,4,7],[1,0,4,1],[3,1,5,6]],1:[[2,0,4,7],[1,6,2,7]],2:[[0,6,4,7],[4,4,5,6],[0,3,4,4],[0,0,2,3],[2,0,5,1]],
- 3:[[0,6,4,7],[1,3,4,4],[0,0,4,1],[3,1,5,6]],4:[[0,4,1,7],[0,3,3,4],[3,0,5,7]],5:[[0,6,5,7],[0,3,1,6],[0,3,3,4],[3,1,5,4],[0,0,4,1]],
- 6:[[0,1,2,6],[1,6,5,7],[2,3,4,4],[4,1,5,3],[1,0,4,1]],7:[[0,6,5,7],[3,0,5,6]],8:[[1,6,4,7],[0,4,1,6],[4,4,5,6],[1,3,4,4],[0,1,2,3],[4,1,5,3],[1,0,4,1]],
- 9:[[1,6,4,7],[0,4,1,6],[0,3,3,4],[3,1,5,6],[1,0,4,1]],
- T:[[0,6,5,7],[1.5,0,3.5,6]],H:[[0,0,2,7],[4,0,5,7],[2,3,4,4]],F:[[0,0,2,7],[2,6,5,7],[2,3,4,4]],
- S:[[1,6,5,7],[0,4,2,6],[1,3,4,4],[3,1,5,3],[0,0,4,1]],B:[[0,0,2,7],[2,6,4,7],[4,4,5,6],[2,3,4,4],[4,1,5,3],[2,0,4,1]]},
+// A rounded 1970s-computer-style alphabet, an original design: each glyph is strokes along centre lines in a 4 x 7 box
+// (y up), RW wide, with round ends and rounded corners. A stroke is a flat list x, y, r, x, y, r, ...: r is how round
+// that corner is (0 sharp); a stroke that ends where it starts is a closed loop. RADV: the advance from one letter to
+// the next, in the same units, where a glyph's outer edge runs 0 to 4+RW across and 0 to 7+RW up. dText paints a
+// string of them on a face as filled shapes.
+const RW=1.5,RADV=6.7,RQ=1.6,RND={O:[[0,0,RQ,4,0,RQ,4,7,RQ,0,7,RQ,0,0,RQ]],0:[[0,0,RQ,4,0,RQ,4,7,RQ,0,7,RQ,0,0,RQ],[1.3,2.2,0,2.7,4.8,0]],
+ D:[[0,0,0,0,7,0,4,7,2.2,4,0,2.2,0,0,0]],P:[[0,0,0,0,7,0,4,7,RQ,4,3.3,RQ,0,3.3,0]],R:[[0,0,0,0,7,0,4,7,RQ,4,3.3,RQ,0,3.3,0],[2,3.3,0,4,0,0]],
+ B:[[0,0,0,0,7,0,3.4,7,1.5,3.4,3.6,1.5,0,3.6,0],[0,3.6,0,4,3.6,RQ,4,0,RQ,0,0,0]],E:[[4,7,0,0,7,RQ,0,0,RQ,4,0,0],[0,3.5,0,3,3.5,0]],
+ F:[[4,7,0,0,7,RQ,0,0,0],[0,3.5,0,3,3.5,0]],A:[[0,0,0,0,7,RQ,4,7,RQ,4,0,0],[0,3,0,4,3,0]],N:[[0,0,0,0,7,0,4,0,0,4,7,0]],
+ T:[[0,7,0,4,7,0],[2,7,0,2,0,0]],H:[[0,0,0,0,7,0],[4,0,0,4,7,0],[0,3.5,0,4,3.5,0]],I:[[2,0,0,2,7,0],[1,7,0,3,7,0],[1,0,0,3,0,0]],
+ S:[[4,7,0,0,7,RQ,0,3.5,RQ,4,3.5,RQ,4,0,RQ,0,0,0]],1:[[.9,5.6,0,2.4,7,0,2.4,0,0],[.9,0,0,3.9,0,0]],
+ 2:[[0,7,0,4,7,RQ,4,3.5,RQ,0,3.5,RQ,0,0,RQ,4,0,0]],3:[[0,7,0,4,7,RQ,4,0,RQ,0,0,0],[1.3,3.5,0,4,3.5,0]],4:[[0,7,0,0,3,RQ,4,3,0],[3,7,0,3,0,0]],
+ 5:[[4,7,0,0,7,0,0,3.8,0,4,3.8,RQ,4,0,RQ,0,0,0]],6:[[4,7,0,0,7,RQ,0,0,RQ,4,0,RQ,4,3.6,RQ,2,3.6,0],[2,3.6,0,0,3.6,0]],7:[[0,7,0,4,7,0,1.6,0,0]],
+ 8:[[.3,3.6,1.4,3.7,3.6,1.4,3.7,7,1.4,.3,7,1.4,.3,3.6,1.4],[0,0,RQ,4,0,RQ,4,3.6,RQ,0,3.6,RQ,0,0,RQ]],9:[[2,3.5,0,0,3.5,RQ,0,7,RQ,4,7,RQ,4,0,RQ,0,0,0],[4,3.5,0,2,3.5,0]]},RG={};
+// a stroke as open runs of [x, y, r], split at its sharp corners; a closed loop with none is cut in two
+function rPieces(st){const p=[];for(let n=0;n<st.length;n+=3)p.push(st.slice(n,n+3));let runs=[p];
+ if(p.length>2&&p[0][0]==p[p.length-1][0]&&p[0][1]==p[p.length-1][1]){p.pop();const s=p.findIndex(q=>q[2]==0),n=p.length,h=n>>1;
+  if(s<0){const m1=[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2,0],m2=[(p[h][0]+p[(h+1)%n][0])/2,(p[h][1]+p[(h+1)%n][1])/2,0];runs=[[m1,...p.slice(1,h+1),m2],[m2,...p.slice(h+1),p[0],m1]]}
+  else{const q=[...p.slice(s),...p.slice(0,s)];runs=[[...q,q[0]]]}}
+ const out=[];for(const q of runs){let cur=[q[0]];for(let i=1;i<q.length;i++){cur.push(q[i]);if(i<q.length-1&&q[i][2]==0){out.push(cur);cur=[q[i]]}}out.push(cur)}return out}
+// the run's centre line with each rounded corner turned into an arc
+function rFillet(q){const n=q.length;if(n<3)return q.map(c=>[c[0],c[1]]);const L=[],t=new Array(n).fill(0);
+ for(let i=0;i<n-1;i++)L.push(Math.hypot(q[i+1][0]-q[i][0],q[i+1][1]-q[i][1]));
+ for(let i=1;i<n-1;i++)if(q[i][2]>0){const ax=(q[i][0]-q[i-1][0])/L[i-1],ay=(q[i][1]-q[i-1][1])/L[i-1],bx=(q[i+1][0]-q[i][0])/L[i],by=(q[i+1][1]-q[i][1])/L[i];t[i]=q[i][2]*Math.tan(Math.acos(cl(ax*bx+ay*by,-1,1))/2)}
+ for(let i=1;i<n-1;i++)if(t[i])t[i]=Math.min(t[i],L[i-1]*(t[i-1]?.5:1),L[i]*(t[i+1]?.5:1));
+ const out=[[q[0][0],q[0][1]]];for(let i=1;i<n-1;i++){const x=q[i][0],y=q[i][1];if(!t[i]){out.push([x,y]);continue}
+  const ax=x-(x-q[i-1][0])/L[i-1]*t[i],ay=y-(y-q[i-1][1])/L[i-1]*t[i],bx=x+(q[i+1][0]-x)/L[i]*t[i],by=y+(q[i+1][1]-y)/L[i]*t[i];
+  for(let m=0;m<7;m++){const s=m/6;out.push([(1-s)**2*ax+2*(1-s)*s*x+s*s*bx,(1-s)**2*ay+2*(1-s)*s*y+s*s*by])}}
+ out.push([q[n-1][0],q[n-1][1]]);return out}
+// the outline of a stroke hw either side of centre line p, with round ends
+function rOutline(p,hw){const n=p.length,d=[];for(let i=0;i<n-1;i++){const x=p[i+1][0]-p[i][0],y=p[i+1][1]-p[i][1],l=Math.hypot(x,y);d.push([x/l,y/l])}
+ const nr=d.map(([x,y])=>[-y,x]),lf=[],rt=[];
+ for(let i=0;i<n;i++){const a=nr[Math.max(0,i-1)],b=nr[Math.min(n-2,i)],mx=a[0]+b[0],my=a[1]+b[1],m=Math.hypot(mx,my),k=hw/Math.max(.35,m/2)/m;lf.push([p[i][0]+mx*k,p[i][1]+my*k]);rt.push([p[i][0]-mx*k,p[i][1]-my*k])}
+ const cap=(c,a0)=>Array.from({length:7},(_,m)=>[c[0]+hw*Math.cos(a0-Math.PI*(m+1)/8),c[1]+hw*Math.sin(a0-Math.PI*(m+1)/8)]),e=nr[n-2],s=nr[0];
+ return[...lf,...cap(p[n-1],Math.atan2(e[1],e[0])),...rt.reverse(),...cap(p[0],Math.atan2(-s[1],-s[0]))]}
+// glyph ch's filled outlines, each a list of [x, y]: the glyph's outer edge runs 0 to 4+RW across, 0 to 7+RW up
+function glyphShapes(ch){const hw=RW/2;return RG[ch]||(RG[ch]=(RND[ch]||[]).flatMap(st=>rPieces(st).map(q=>rOutline(rFillet(q),hw).map(([x,y])=>[x+hw,y+hw]))))}
+// a rectangle with corners rounded rr, as a list of [x, y]
+function roundRect(x0,y0,x1,y1,rr){return[[x1-rr,y0+rr,-Math.PI/2],[x1-rr,y1-rr,0],[x0+rr,y1-rr,Math.PI/2],[x0+rr,y0+rr,Math.PI]].flatMap(([cx,cy,a0])=>Array.from({length:6},(_,m)=>[cx+rr*Math.cos(a0+Math.PI/2*m/5),cy+rr*Math.sin(a0+Math.PI/2*m/5)]))}
  // a filled shape on face f, corners in face coordinates [u0,v0,u1,v1,...]
- dFill=(f,q,c)=>(f.d||(f.d=[])).push({q,c}),
- // a shape given in a frame laid on the face: L maps (x, y) in model units to face coordinates
- dQuad=(f,L,x0,y0,x1,y1,c)=>dFill(f,[...L(x0,y0),...L(x1,y0),...L(x1,y1),...L(x0,y1)],c),
- dText=(f,L,str,x,y,h,c)=>{const k=h/7;for(const ch of str){for(const[a,b,cc,d]of(BLK[ch]||[]))dQuad(f,L,x+a*k,y+b*k,x+cc*k,y+d*k,c);x+=6.2*k}},
- txtW=(str,h)=>h/7*(6.2*str.length-1.2);
+const dFill=(f,q,c)=>(f.d||(f.d=[])).push({q,c}),
+ // shapes given in a frame laid on the face: L maps (x, y) in model units to face coordinates. dRRect: a rectangle
+ // with rounded corners; dText: str in the rounded letters, h high, from (x, y)
+ dRRect=(f,L,x0,y0,x1,y1,rr,c)=>dFill(f,roundRect(x0,y0,x1,y1,rr).flatMap(([x,y])=>L(x,y)),c),
+ dText=(f,L,str,x,y,h,c)=>{const k=h/(7+RW);for(const ch of str){for(const p of glyphShapes(ch))dFill(f,p.flatMap(([px,py])=>L(x+px*k,y+py*k)),c);x+=RADV*k}},
+ txtW=(str,h)=>h/(7+RW)*(RADV*str.length-(RADV-4-RW));
 // The starbase's repair drone, an original design: a stubby six-sided utility pod with a hazard-striped band at the
 // back, a panelled grey barrel (hatches on top and bottom, vents low on the sides, and a REPAIR DRONE plate with the
 // drone's number high on each side), a blue sensor lens in front with red and green running lights beside it, a small
@@ -388,26 +420,29 @@ box(DRM,-.77,0,.6,.035,.035,.035,'#ff4a4a');box(DRM,.77,0,.6,.035,.035,.035,'#4a
 // it reads the right way round from either side.
 function droneLabel(n){for(const[f,sd]of DLAB){f.d=f.d0.slice();const[lu,lv]=fSize(DRM,f),
   L=sd>0?(x,y)=>[(.47+y)/lu,(.06+x)/lv]:(x,y)=>[(.38-y)/lu,(1.04-x)/lv],N=String(n);
- dQuad(f,L,-.015,-.015,.995,.375,[38,40,44]);dQuad(f,L,0,0,.98,.36,[217,211,191]);
- dText(f,L,'REPAIR',.05,.2,.1,[20,20,22]);dText(f,L,'DRONE',.05,.05,.1,[20,20,22]);
- dQuad(f,L,.6,.035,.95,.325,[10,10,12]);dText(f,L,N,.775-txtW(N,.18)/2,.09,.18,[244,244,244])}}
+ dRRect(f,L,-.015,-.015,.995,.375,.055,[38,40,44]);dRRect(f,L,0,0,.98,.36,.045,[217,211,191]);
+ dText(f,L,'REPAIR',.06,.2,.1,[20,20,22]);dText(f,L,'DRONE',.06,.05,.1,[20,20,22]);
+ dRRect(f,L,.6,.035,.95,.325,.05,[10,10,12]);dText(f,L,N,.775-txtW(N,.18)/2,.09,.18,[244,244,244])}}
 droneLabel(1);
-// The name on each hangar pod's drum: EARTH, FEDERATION and STARBASE stacked in black BLK letters, with the base's
-// number (01 to 04) in white on a black box to the right of them, twice round the drum so it reads from either side. The letters stand up along the
-// axle (+z) and read clockwise seen from +z, so they're the right way round from outside; each stroke is split across
-// the drum's panels it falls on. Drum: radius 1.25, 16 panels, .7 long (z from 3.4, or from -4.1 on the other pod).
+// The name on each hangar pod's drum: EARTH, FEDERATION and STARBASE stacked in black rounded letters (RND), with the
+// base's number (01 to 04) in white on a black box with rounded corners to the right of them, twice round the drum so
+// it reads from either side. The letters stand up along the axle (+z) and read clockwise seen from +z, so they're the
+// right way round from outside; each shape is cut where it crosses from one of the drum's panels to the next. Drum:
+// radius 1.25, 32 panels, .7 long (z from 3.4, or from -4.1 on the other pod).
 for(const f of PODF)f.d0=f.d.slice();
-function baseLabel(n){const r=1.25,D=6.2832/16,N=String(n).padStart(2,'0'),K=[20,20,22],h=.17,hn=.4;
+function baseLabel(n){const r=1.25,D=6.2832/32,N=String(n).padStart(2,'0'),K=[20,20,22],h=.17,hn=.4,
+  // the part of shape P on one side of the line x = x0
+  clip=(P,x0,up)=>{const o=[];for(let m=0;m<P.length;m++){const p=P[m],q=P[(m+1)%P.length],ip=(p[0]>=x0)==up,iq=(q[0]>=x0)==up;if(ip)o.push(p);if(ip!=iq)o.push([x0,p[1]+(q[1]-p[1])*(x0-p[0])/(q[0]-p[0])])}return o};
  for(const f of PODF)f.d=f.d0.slice();
- for(const band of[23,2])for(const tc of[Math.PI/2,Math.PI*1.5]){
-  // a rectangle on the drum: x along the reading from the line's start (angle t0), y up from the drum's end
-  const rect=(t0,x0,y0,x1,y1,c)=>{const ta=t0-x1/r,tb=t0-x0/r;
-    for(let j=Math.floor(ta/D);j*D<tb;j++){const a=Math.max(ta,j*D),b=Math.min(tb,(j+1)*D);if(b<=a)continue;
-     const f=SPN.get(band+','+((j%16+16)%16)),u0=(a-j*D)/D,u1=(b-j*D)/D;dFill(f,[u0,y0/.7,u1,y0/.7,u1,y1/.7,u0,y1/.7],c)}},
-   text=(t0,str,x,y,h,c)=>{const k=h/7;for(const ch of str){for(const[a,b,cc,d]of(BLK[ch]||[]))rect(t0,x+a*k,y+b*k,x+cc*k,y+d*k,c);x+=6.2*k}},
+ for(const band of[29,2])for(const tc of[Math.PI/2,Math.PI*1.5]){
+  // a shape on the drum, corners [x along the reading from the line's start (angle t0), y up from the drum's end]
+  const shape=(t0,P,c)=>{const xs=P.map(p=>p[0]),x1=Math.max(...xs),x0=Math.min(...xs);
+    for(let j=Math.floor((t0-x1/r)/D);j*D<t0-x0/r;j++){const Q=clip(clip(P,(t0-(j+1)*D)*r,true),(t0-j*D)*r,false);if(Q.length<3)continue;
+     dFill(SPN.get(band+','+((j%32+32)%32)),Q.flatMap(([x,y])=>[(t0-x/r-j*D)/D,y/.7]),c)}},
+   text=(t0,str,x,y,h,c)=>{const k=h/(7+RW);for(const ch of str){for(const p of glyphShapes(ch))shape(t0,p.map(([px,py])=>[x+px*k,y+py*k]),c);x+=RADV*k}},
    wt=txtW('FEDERATION',h),bw=txtW(N,hn)+.16,t0=tc+(wt+.12+bw)/2/r;// the whole name centred on angle tc
   text(t0,'EARTH',0,.485,h,K);text(t0,'FEDERATION',0,.265,h,K);text(t0,'STARBASE',0,.045,h,K);
-  rect(t0,wt+.12,.045,wt+.12+bw,.655,[10,10,12]);text(t0,N,wt+.2,.15,hn,[244,244,244])}}
+  shape(t0,roundRect(wt+.12,.045,wt+.12+bw,.655,.07),[10,10,12]);text(t0,N,wt+.2,.15,hn,[244,244,244])}}
 baseLabel(1);
 for(const M of[HK,RD,XW,DRM])glowPrep(M);
 const TY=[{n:'HAWK',m:HK,pts:100,sp:3,tr:.9,fi:.35,hp:2},{n:'RAIDER',m:RD,pts:200,sp:4,tr:1.8,fi:1.2,hp:1},{n:'STRIKER',m:XW,pts:300,sp:6,tr:1.4,fi:1.5,hp:3}];
@@ -635,6 +670,33 @@ function spokeSort(fl){const E=new Map(fl.map(q=>[q[1],q]));
   if(kz<Infinity){q[0]=Math.min(q[0],kz-1e-3+q[0]*1e-6);continue}
   let kf=-Infinity;for(const g of near){const p=E.get(g);if(p&&p[0]>kf)kf=p[0]}if(kf>-Infinity)q[0]=Math.max(q[0],kf+1e-3+q[0]*1e-6)}
  for(const f of SPC){const q=E.get(f);if(q)q[0]=1e9}}
+// Corner normals for smooth shading (f.cn, in model space; M.cn marks the model). Each corner's normal is the average
+// of the normals of the faces round that vertex that meet this face at less than about 53 degrees, so curved surfaces
+// (the globe, the pods' drums, the rings' and spokes' tubes) shade smoothly across their panels while creases (a pod's
+// flat end, a flange's rim) stay sharp.
+function smoothNormals(M,ct=.6){const fn=M.f.map(f=>{const[a,b,c]=f.i.map(i=>M.v[i]);return nm(cr(sub(b,a),sub(c,a)))}),vf=new Map();
+ M.f.forEach((f,k)=>{for(const i of f.i){if(!vf.has(i))vf.set(i,[]);vf.get(i).push(k)}});
+ M.f.forEach((f,k)=>{f.cn=f.i.map(i=>{let s=[0,0,0];for(const q of vf.get(i))if(dot(fn[q],fn[k])>ct)s=ad(s,fn[q]);return nm(s)})});M.cn=1}
+// Smooth shading for a face with corner normals: each corner lit as the curved surface there (rn turns a normal from
+// model to world), and the face filled with the straight gradient across the screen that best fits its corners'
+// colours (faces under 6 pixels across, or barely changing, plain in their average colour). Lit as shade() does, with a keener highlight, as on polished metal, and without turning a normal round to
+// face you (a closed shell shows only faces turned toward you; at the outline a corner's normal may turn away a
+// little, and it darkens there). Sets the fill, and a seam line a little darker round the face; returns the face's
+// average brightness.
+function smoothFill(f,W,P,rn,lt){const n=f.i.length,C=[];let mx=0,my=0,sb=0;
+ for(let m=0;m<n;m++){const i=f.i[m],N=rn(f.cn[m]),V=nm(sub(cam.p,W[i])),df=Math.max(0,dot(N,LT)),sh=Math.max(.22,.34+.2*dot(N,V)+.62*df)*lt,
+   hv=nm(ad(LT,V)),sp=df>0?.45*Math.pow(Math.max(0,dot(N,hv)),18)*lt:0;
+  C.push(f.c.map(k=>Math.min(255,k*sh+255*sp)));mx+=P[i][0]/n;my+=P[i][1]/n;sb+=sh/n}
+ const L=C.map(c=>.3*c[0]+.59*c[1]+.11*c[2]),lm=L.reduce((a,b)=>a+b)/n,Cm=[0,1,2].map(q=>C.reduce((a,c)=>a+c[q],0)/n);
+ let sxx=0,sxy=0,syy=0,sxs=0,sys=0;
+ for(let m=0;m<n;m++){const dx=P[f.i[m]][0]-mx,dy=P[f.i[m]][1]-my,ds=L[m]-lm;sxx+=dx*dx;sxy+=dx*dy;syy+=dy*dy;sxs+=dx*ds;sys+=dy*ds}
+ const det=sxx*syy-sxy*sxy;g.strokeStyle=`rgb(${Cm.map(k=>k*.88|0)})`;
+ if(det>1e-6){const gx=(syy*sxs-sxy*sys)/det,gy=(sxx*sys-sxy*sxs)/det,gn=Math.hypot(gx,gy);
+  if(gn>1e-9){const ux=gx/gn,uy=gy/gn;let t0=Infinity,t1=-Infinity,tt=0;
+   const T=f.i.map(i=>{const t=(P[i][0]-mx)*ux+(P[i][1]-my)*uy;t0=Math.min(t0,t);t1=Math.max(t1,t);tt+=t*t;return t});
+   if(t1-t0>=6){const B=[0,1,2].map(q=>T.reduce((a,t,m)=>a+t*(C[m][q]-Cm[q]),0)/tt),c0=Cm.map((k,q)=>cl(k+B[q]*t0,0,255)|0),c1=Cm.map((k,q)=>cl(k+B[q]*t1,0,255)|0);
+    if(c0.some((k,q)=>Math.abs(k-c1[q])>=3)){const gr=g.createLinearGradient(mx+ux*t0,my+uy*t0,mx+ux*t1,my+uy*t1);gr.addColorStop(0,`rgb(${c0})`);gr.addColorStop(1,`rgb(${c1})`);g.fillStyle=gr;return sb}}}}
+ g.fillStyle=`rgb(${Cm.map(k=>k|0)})`;return sb}
 function drawShip(e){const M=e.M||(e.b?SBM:e.dr?DRM:TY[e.t].m),s=M.s,W=M.v.map(v=>{let x=v[0]*s,y=v[1]*s;const z=v[2]*s;if(e.b){const c=Math.cos(e.ang),sn=Math.sin(e.ang),x0=x;x=x0*c-y*sn;y=x0*sn+y*c}return ad(e.p,[e.r[0]*x+e.u[0]*y+e.f[0]*z,e.r[1]*x+e.u[1]*y+e.f[1]*z,e.r[2]*x+e.u[2]*y+e.f[2]*z])}),P=W.map(pr),fl=[];
 // e.cp = [point, normal]: a plane the model is cut off at (the repair drone in a hangar doorway); only what's on the
 // normal's side shows, faces crossing it are clipped
@@ -644,9 +706,12 @@ for(const f of M.f){if(e.fs&&!e.fs(f))continue;let z=0,ok=1,Q=null;if(e.cp){cons
  for(const i of f.i){z+=P[i][2];if(P[i][2]<2)ok=0}if(ok)fl.push([z/f.i.length,f,Q])}
 if(M===SBM)spokeSort(fl);
 if(!M.ns)fl.sort((a,b)=>b[0]-a[0]);
-const gI=e.gI||1;for(const[,f,Q]of fl){const[a,b,c]=f.i.map(i=>W[i]),n=nm(cr(sub(b,a),sub(c,a))),[sh0,sp0]=M.lit!=null?[M.lit,0]:shade(n,sub(cam.p,a),LT),lt=e.lit??1,sh=sh0*lt,sp=sp0*lt;// M.lit: lit from within, evenly; e.lit: how brightly
-if(f.gl&&!e.b){g.fillStyle=`rgb(${f.c.map(k=>Math.min(255,k*Math.min(gI,1)+(255-k)*Math.max(0,gI-1)*.6)|0)})`;g.strokeStyle=g.fillStyle}// glow: self-lit, whiter when bright
-else{g.fillStyle=`rgb(${f.c.map(k=>Math.min(255,k*sh+255*sp|0))})`;g.strokeStyle=M.ne||f.ne?g.fillStyle:'rgba(0,0,0,.55)'}g.lineWidth=.6;g.beginPath();(Q||f.i.map(i=>P[i])).forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill();g.stroke();if(f.d&&!Q)deco(g,f,P,sh,s*F/P[f.i[0]][2],dot(n,sub(cam.p,a))>0?1:-1)}
+const gI=e.gI||1,ca=Math.cos(e.ang||0),sa=Math.sin(e.ang||0),// rn: a normal turned from the model to the world (smoothFill)
+ rn=v=>{let x=v[0],y=v[1];if(e.b){const x0=x;x=x0*ca-y*sa;y=x0*sa+y*ca}return[e.r[0]*x+e.u[0]*y+e.f[0]*v[2],e.r[1]*x+e.u[1]*y+e.f[1]*v[2],e.r[2]*x+e.u[2]*y+e.f[2]*v[2]]};
+for(const[,f,Q]of fl){const[a,b,c]=f.i.map(i=>W[i]),n=nm(cr(sub(b,a),sub(c,a))),[sh0,sp0]=M.lit!=null?[M.lit,0]:shade(n,sub(cam.p,a),LT),lt=e.lit??1,sp=sp0*lt,sm=M.cn&&M.lit==null&&!Q;let sh=sh0*lt;// M.lit: lit from within, evenly; e.lit: how brightly
+if(sm)sh=smoothFill(f,W,P,rn,lt);// smooth shading: a gradient across the face
+else if(f.gl&&!e.b){g.fillStyle=`rgb(${f.c.map(k=>Math.min(255,k*Math.min(gI,1)+(255-k)*Math.max(0,gI-1)*.6)|0)})`;g.strokeStyle=g.fillStyle}// glow: self-lit, whiter when bright
+else{g.fillStyle=`rgb(${f.c.map(k=>Math.min(255,k*sh+255*sp|0))})`;g.strokeStyle=M.ne||f.ne?g.fillStyle:'rgba(0,0,0,.55)'}g.lineWidth=sm?.9:.6;g.beginPath();(Q||f.i.map(i=>P[i])).forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill();g.stroke();if(f.d&&!Q)deco(g,f,P,sh,s*F/P[f.i[0]][2],dot(n,sub(cam.p,a))>0?1:-1)}
 if(M.gp&&!e.b){g.globalCompositeOperation='lighter';for(const q of M.gp){const wp=ad(e.p,[e.r[0]*q[0]*s+e.u[0]*q[1]*s+e.f[0]*q[2]*s,e.r[1]*q[0]*s+e.u[1]*q[1]*s+e.f[1]*q[2]*s,e.r[2]*q[0]*s+e.u[2]*q[1]*s+e.f[2]*q[2]*s]),pp=pr(wp);if(pp[2]<2||e.cp&&dot(sub(wp,e.cp[0]),e.cp[1])<0)continue;
  const fb=-dot(nm(sub(cam.p,wp)),e.f),vis=cl(fb*1.4+.25,0,1);if(vis>0){const R=Math.min(900,q[3]*s*F/pp[2]*(1.6+1.2*gI)),al=.5*vis*Math.min(1.6,gI),gr=g.createRadialGradient(pp[0],pp[1],0,pp[0],pp[1],R);
  gr.addColorStop(0,`rgba(${q[4]},${al})`);gr.addColorStop(.35,`rgba(${q[4]},${al*.45})`);gr.addColorStop(1,`rgba(${q[4]},0)`);g.fillStyle=gr;g.beginPath();g.arc(pp[0],pp[1],R,0,7);g.fill()}
